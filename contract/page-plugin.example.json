@@ -1,0 +1,15 @@
+{
+  "apiVersion": 2,
+  "id": "sound-editor",
+  "name": "Sound Editor",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Trim, fade and level your sounds before you use them.",
+  "description": "Open any audio file, cut the part you want, fade the ends and even out the volume. It saves straight to your soundboard, on your own PC.",
+  "color": "mint",
+  "requires": [{ "id": "soundboard", "version": "1.0.0" }],
+  "permissions": ["files"],
+  "pedal": null,
+  "pages": [{ "id": "editor", "title": "Sound editor" }],
+  "api": ["openInEditor"]
+}

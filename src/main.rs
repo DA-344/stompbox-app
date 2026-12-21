@@ -14,8 +14,20 @@ fn main() -> ExitCode {
     match result {
         Ok(m) => {
             println!("{} {} is valid", m.name, m.version);
-            for c in &m.controls {
-                println!("  {} ({}): {} to {} {}, starts at {}", c.label, c.id, c.min, c.max, c.unit, c.default);
+            for c in m.pedal.iter().flat_map(|p| &p.controls) {
+                println!("  knob {} ({}): {} to {} {}, starts at {}", c.label, c.id, c.min, c.max, c.unit, c.default);
+            }
+            for p in &m.pages {
+                println!("  page {} ({})", p.title, p.id);
+            }
+            for r in &m.requires {
+                println!("  needs {} {}", r.id, r.version);
+            }
+            if !m.permissions.is_empty() {
+                println!("  may use {:?}", m.permissions);
+            }
+            if !m.api.is_empty() {
+                println!("  offers {}", m.api.join(", "));
             }
             ExitCode::SUCCESS
         }
