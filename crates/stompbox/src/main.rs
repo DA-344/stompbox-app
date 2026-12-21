@@ -1,38 +1,158 @@
-use std::{path::Path, process::ExitCode};
+mod sandbox;
 
-use plugin_format::Catalog;
+use std::{error::Error, io, path::Path, process::ExitCode};
+
+use engine::{Chain, Controls, Live, devices};
+use plugin_format::{Catalog, Manifest, manifest::Control};
+use plugin_host::Host;
 
 const USAGE: &str = "usage:
+  stompbox hear <plugin> [knob=value ...] [--mic name] [--out name]
+                          talk through a voice effect, live. Use headphones
+  stompbox render <plugin> <in.wav> <out.wav> [knob=value ...]
+                          put a recording through a voice effect
+  stompbox devices        list microphones and outputs
   stompbox check          check every plugin in ./plugins
-  stompbox plan <id>      show what installing a plugin installs, in order";
+  stompbox plan <plugin>  show what installing a plugin installs, in order";
 
-/// Audio and the window come later. For now this works with the plugins in the repo.
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// The window comes later. For now this runs the plugins in the repo from a terminal.
 fn main() -> ExitCode {
-    match run(&std::env::args().skip(1).collect::<Vec<_>>()) {
-        Ok(text) => {
-            println!("{text}");
-            ExitCode::SUCCESS
-        }
-        Err(problems) => {
-            eprintln!("{}", problems.join("\n"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args.iter().map(String::as_str).collect::<Vec<_>>()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(problem) => {
+            eprintln!("{problem}");
             ExitCode::FAILURE
         }
     }
 }
 
-fn run(args: &[String]) -> Result<String, Vec<String>> {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    match args[..] {
+fn run(args: &[&str]) -> Result<()> {
+    match args {
+        ["hear", id, options @ ..] => hear(id, options),
+        ["render", id, input, output, knobs @ ..] => render(id, Path::new(input), Path::new(output), knobs),
+        ["devices"] => {
+            let (mics, outs) = devices()?;
+            println!("Microphones:\n  {}\nOutputs:\n  {}", mics.join("\n  "), outs.join("\n  "));
+            Ok(())
+        }
         ["check"] => {
-            let catalog = Catalog::read(Path::new("plugins"))?;
+            let catalog = catalog()?;
             let problems = catalog.problems();
-            if problems.is_empty() { Ok(format!("{} plugins, all good", catalog.iter().count())) } else { Err(problems) }
+            if !problems.is_empty() {
+                return Err(problems.join("\n").into());
+            }
+            println!("{} plugins, all good", catalog.iter().count());
+            Ok(())
         }
         ["plan", id] => {
-            let catalog = Catalog::read(Path::new("plugins"))?;
-            let order = catalog.install_order(id).map_err(|e| vec![e])?;
-            Ok(order.iter().map(|m| format!("{} {}", m.name, m.version)).collect::<Vec<_>>().join("\n"))
+            for m in catalog()?.install_order(id)? {
+                println!("{} {}", m.name, m.version);
+            }
+            Ok(())
         }
-        _ => Err(vec![USAGE.into()]),
+        _ => Err(USAGE.into()),
     }
+}
+
+fn catalog() -> Result<Catalog> {
+    Catalog::read(Path::new("plugins")).map_err(|problems| problems.join("\n").into())
+}
+
+/// The knobs of a voice effect, at the values given like "tone=120" or else where they start.
+fn knobs(manifest: &Manifest, given: &[&str]) -> Result<Vec<f32>> {
+    let pedal = manifest.pedal.as_ref().ok_or_else(|| format!("{} isn't a voice effect", manifest.name))?;
+    let mut values: Vec<f32> = pedal.controls.iter().map(|c| c.default).collect();
+    for text in given {
+        let (knob, value) = text.split_once('=').ok_or_else(|| format!("{text:?} should look like knob=value"))?;
+        let (index, value) = turn(&pedal.controls, knob, value)?;
+        values[index] = value;
+    }
+    Ok(values)
+}
+
+/// Finds a knob, and keeps the value inside its range.
+fn turn(controls: &[Control], knob: &str, value: &str) -> Result<(usize, f32)> {
+    let index = controls.iter().position(|c| c.id == knob).ok_or_else(|| {
+        let ids: Vec<_> = controls.iter().map(|c| c.id.as_str()).collect();
+        format!("there is no knob {knob:?}, only {}", ids.join(", "))
+    })?;
+    let value: f32 = value.parse().ok().filter(|v: &f32| v.is_finite()).ok_or_else(|| format!("{value:?} isn't a number"))?;
+    Ok((index, value.clamp(controls[index].min, controls[index].max)))
+}
+
+fn hear(id: &str, options: &[&str]) -> Result<()> {
+    let (mut mic, mut out, mut given) = (None, None, Vec::new());
+    let mut options = options.iter();
+    while let Some(&option) = options.next() {
+        match option {
+            "--mic" => mic = Some(*options.next().ok_or("--mic needs a name")?),
+            "--out" => out = Some(*options.next().ok_or("--out needs a name")?),
+            knob => given.push(knob),
+        }
+    }
+    let catalog = catalog()?;
+    let manifest = catalog.get(id).ok_or_else(|| format!("there is no plugin {id:?}"))?;
+    let controls = Controls::new(&knobs(manifest, &given)?);
+    let known = manifest.pedal.as_ref().map_or(&[][..], |p| &p.controls);
+
+    let live = Live::new(mic, out)?;
+    let host = Host::new()?;
+    let mut chain = Chain::default();
+    chain.add(host.load(&sandbox::build(id)?, live.sample_rate() as f32)?, controls.clone());
+    println!("{} -> {} -> {}", live.mic(), manifest.name, live.out());
+    let _streams = live.start(chain)?;
+
+    let ids: Vec<_> = known.iter().map(|c| format!("{} {} to {}", c.id, c.min, c.max)).collect();
+    println!("Talk! Type a knob and a value ({}), on, off, or quit.", ids.join(", "));
+    for line in io::stdin().lines() {
+        let line = line?;
+        match line.split_whitespace().collect::<Vec<_>>()[..] {
+            ["quit" | "exit"] => break,
+            ["on"] => controls.set_on(true),
+            ["off"] => controls.set_on(false),
+            [knob, value] => match turn(known, knob, value) {
+                Ok((index, value)) => controls.set_knob(index, value),
+                Err(problem) => println!("{problem}"),
+            },
+            _ => println!("Try something like: {}", known.first().map_or("off".into(), |c| format!("{} {}", c.id, c.max))),
+        }
+        if controls.broken() {
+            println!("{} crashed, so your voice goes past it unchanged.", manifest.name);
+        }
+    }
+    Ok(())
+}
+
+fn render(id: &str, input: &Path, output: &Path, given: &[&str]) -> Result<()> {
+    let catalog = catalog()?;
+    let manifest = catalog.get(id).ok_or_else(|| format!("there is no plugin {id:?}"))?;
+    let controls = Controls::new(&knobs(manifest, given)?);
+
+    let mut wav = hound::WavReader::open(input).map_err(|e| format!("{}: {e}", input.display()))?;
+    let spec = wav.spec();
+    let samples: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => wav.samples::<f32>().collect::<std::result::Result<_, _>>()?,
+        hound::SampleFormat::Int => {
+            let full = (1_i64 << (spec.bits_per_sample - 1)) as f32;
+            wav.samples::<i32>().map(|s| s.map(|s| s as f32 / full)).collect::<std::result::Result<_, _>>()?
+        }
+    };
+    let mut mono: Vec<f32> = samples.chunks(spec.channels as usize).map(|f| f.iter().sum::<f32>() / f.len() as f32).collect();
+
+    let mut chain = Chain::default();
+    chain.add(Host::new()?.load(&sandbox::build(id)?, spec.sample_rate as f32)?, controls.clone());
+    chain.process(&mut mono);
+    if controls.broken() {
+        return Err(format!("{} crashed", manifest.name).into());
+    }
+
+    let spec = hound::WavSpec { channels: 1, sample_rate: spec.sample_rate, bits_per_sample: 32, sample_format: hound::SampleFormat::Float };
+    let mut wav = hound::WavWriter::create(output, spec)?;
+    mono.into_iter().try_for_each(|sample| wav.write_sample(sample))?;
+    wav.finalize()?;
+    println!("Saved {}", output.display());
+    Ok(())
 }

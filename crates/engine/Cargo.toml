@@ -1,0 +1,11 @@
+[package]
+name = "engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+cpal.workspace = true
+rtrb.workspace = true
+plugin-host.workspace = true
+plugin-sdk.workspace = true

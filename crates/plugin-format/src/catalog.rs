@@ -34,6 +34,10 @@ impl Catalog {
         self.0.values()
     }
 
+    pub fn get(&self, id: &str) -> Option<&Manifest> {
+        self.0.get(id)
+    }
+
     /// Everything to install for `id`, in order: each plugin comes after the ones it needs.
     /// Fails if something is missing, too old, or needs itself through others.
     pub fn install_order(&self, id: &str) -> Result<Vec<&Manifest>, String> {

@@ -26,6 +26,8 @@ impl Effect for Robot {
     }
 }
 
+plugin_sdk::export_effect!(Robot);
+
 #[cfg(test)]
 mod tests {
     use super::*;

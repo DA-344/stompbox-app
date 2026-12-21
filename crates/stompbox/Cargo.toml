@@ -6,3 +6,10 @@ publish.workspace = true
 
 [dependencies]
 plugin-format.workspace = true
+engine.workspace = true
+hound.workspace = true
+plugin-host.workspace = true
+
+[dev-dependencies]
+plugin-robot = { path = "../../plugins/robot" }
+plugin-sdk.workspace = true
