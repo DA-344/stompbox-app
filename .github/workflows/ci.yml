@@ -1,6 +1,8 @@
 name: CI
-# Every branch, rather than pull requests: ones opened by github-actions don't start workflows.
-on: push
+# Plugin branches have their own, quicker checks in plugin.yml.
+on:
+  push:
+    branches-ignore: ["plugin/**"]
 
 permissions:
   contents: read
@@ -8,8 +10,20 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # Smaller builds, so the cache is quicker too.
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
       - run: rustup target add wasm32-unknown-unknown
       # Includes checking that every plugin is valid and none need each other in a loop, and running Robot in the sandbox.
       - run: cargo test --workspace
