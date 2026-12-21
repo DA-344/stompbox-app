@@ -1,0 +1,19 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      # Includes checking that every plugin is valid and none need each other in a loop.
+      - run: cargo test --workspace
+      - run: cargo run -p stompbox -- check
+      - run: cargo build -p plugin-robot --target wasm32-unknown-unknown

@@ -1,0 +1,42 @@
+{
+  "apiVersion": 2,
+  "id": "cave",
+  "name": "Cave",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Talk from the bottom of a deep hole.",
+  "description": "A long reverb with a dark tail. Turn the mix down if your team needs to understand the callouts.",
+  "color": "lilac",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "size",
+        "label": "Size",
+        "min": 0,
+        "max": 100,
+        "default": 70,
+        "unit": "%"
+      },
+      {
+        "id": "decay",
+        "label": "Decay",
+        "min": 1,
+        "max": 10,
+        "default": 4,
+        "unit": "s"
+      },
+      {
+        "id": "mix",
+        "label": "Mix",
+        "min": 0,
+        "max": 100,
+        "default": 45,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}

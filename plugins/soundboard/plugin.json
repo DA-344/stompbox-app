@@ -1,0 +1,29 @@
+{
+  "apiVersion": 2,
+  "id": "soundboard",
+  "name": "Soundboard",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Play sounds into your mic with a key press.",
+  "description": "Adds a page for your sounds, each with its own hotkey and volume. The files stay in a folder on your PC. Other plugins can build on it.",
+  "color": "bubblegum",
+  "requires": [],
+  "permissions": [
+    "files",
+    "hotkeys"
+  ],
+  "pedal": null,
+  "pages": [
+    {
+      "id": "sounds",
+      "title": "Sounds"
+    }
+  ],
+  "api": [
+    "listSounds",
+    "playSound",
+    "stopSound",
+    "addSound",
+    "addSoundEffect"
+  ]
+}

@@ -15,6 +15,57 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "plugin-cave"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-demon"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-format"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "plugin-helium"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-megaphone"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-robot"
+version = "0.1.0"
+dependencies = [
+ "plugin-sdk",
+]
+
+[[package]]
+name = "plugin-sdk"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-sound-editor"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-soundboard"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-soundboard-pitch"
+version = "0.1.0"
+
+[[package]]
+name = "plugin-walkie"
+version = "0.1.0"
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -79,8 +130,7 @@ dependencies = [
 name = "stompbox"
 version = "0.1.0"
 dependencies = [
- "serde",
- "serde_json",
+ "plugin-format",
 ]
 
 [[package]]

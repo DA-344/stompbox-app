@@ -3,6 +3,8 @@
 
 use serde::Deserialize;
 
+use crate::catalog::parse_version;
+
 pub const API_VERSION: u32 = 2;
 
 #[derive(Debug, Deserialize)]
@@ -83,6 +85,13 @@ impl Manifest {
         if let Some(bad) = [&manifest.id].into_iter().chain(pages).chain(requires).find(|id| !valid_id(id)) {
             return Err(format!("{bad:?} is not a valid id"));
         }
+        if manifest.requires.iter().any(|r| r.id == manifest.id) {
+            return Err(format!("{} can't need itself", manifest.id));
+        }
+        let versions = manifest.requires.iter().map(|r| &r.version);
+        if let Some(bad) = [&manifest.version].into_iter().chain(versions).find(|v| parse_version(v).is_none()) {
+            return Err(format!("{bad:?} is not a version like 1.0.0"));
+        }
         for c in manifest.pedal.iter().flat_map(|p| &p.controls) {
             if c.min >= c.max || !(c.min..=c.max).contains(&c.default) {
                 return Err(format!("{}: control {} has a bad range", manifest.id, c.id));
@@ -102,8 +111,8 @@ fn valid_id(id: &str) -> bool {
 mod tests {
     use super::*;
 
-    const EXAMPLE: &str = include_str!("../contract/plugin.example.json");
-    const PAGE_EXAMPLE: &str = include_str!("../contract/page-plugin.example.json");
+    const EXAMPLE: &str = include_str!("../../../contract/plugin.example.json");
+    const PAGE_EXAMPLE: &str = include_str!("../../../contract/page-plugin.example.json");
 
     #[test]
     fn reads_a_pedal() {
@@ -127,6 +136,12 @@ mod tests {
         assert!(Manifest::parse(&PAGE_EXAMPLE.replace("\"files\"", "\"root\"")).is_err());
         assert!(Manifest::parse(&PAGE_EXAMPLE.replace("\"soundboard\"", "\"../evil\"")).is_err());
         assert!(Manifest::parse(&EXAMPLE.replace("\"robot\"", "\"C:/robot\"")).is_err());
+    }
+
+    #[test]
+    fn rejects_needing_itself() {
+        let own = PAGE_EXAMPLE.replace("\"soundboard\"", "\"sound-editor\"");
+        assert!(Manifest::parse(&own).unwrap_err().contains("itself"));
     }
 
     #[test]

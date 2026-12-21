@@ -1,0 +1,20 @@
+{
+  "apiVersion": 2,
+  "id": "soundboard-pitch",
+  "name": "Soundboard Pitch",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Give every sound its own pitch.",
+  "description": "Adds a pitch slider to each sound on your soundboard, so one air horn can become a whole family of them.",
+  "color": "lilac",
+  "requires": [
+    {
+      "id": "soundboard",
+      "version": "1.0.0"
+    }
+  ],
+  "permissions": [],
+  "pedal": null,
+  "pages": [],
+  "api": []
+}

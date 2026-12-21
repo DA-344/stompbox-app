@@ -1,0 +1,8 @@
+[package]
+name = "plugin-robot"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+plugin-sdk.workspace = true

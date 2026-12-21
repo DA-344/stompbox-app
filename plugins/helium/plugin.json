@@ -1,0 +1,34 @@
+{
+  "apiVersion": 2,
+  "id": "helium",
+  "name": "Helium",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Your voice after one balloon too many.",
+  "description": "Shifts your pitch up without speeding you up. Around 6 semitones is funny. 12 is unbearable, in a good way.",
+  "color": "sun",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "pitch",
+        "label": "Pitch",
+        "min": 1,
+        "max": 12,
+        "default": 6,
+        "unit": "st"
+      },
+      {
+        "id": "mix",
+        "label": "Mix",
+        "min": 0,
+        "max": 100,
+        "default": 100,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}

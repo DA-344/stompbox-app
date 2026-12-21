@@ -1,8 +1,15 @@
-[package]
-name = "stompbox"
+[workspace]
+resolver = "3"
+# Every plugin is its own project in plugins/<id>.
+members = ["crates/*", "plugins/*"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
+publish = false
 
-[dependencies]
+[workspace.dependencies]
+plugin-format = { path = "crates/plugin-format" }
+plugin-sdk = { path = "crates/plugin-sdk" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
