@@ -1,0 +1,29 @@
+name: Open plugin pull request
+# Opened from here so it comes from github-actions, whoever pushed the branch. Needs "Allow GitHub Actions to create and
+# approve pull requests" in the repo's Actions settings.
+on:
+  push:
+    branches: ["plugin/**"]
+
+permissions:
+  pull-requests: write
+
+concurrency: ${{ github.ref }}
+
+jobs:
+  open:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          AUTHOR: ${{ github.event.head_commit.author.name }}
+        run: |
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          open=$(gh api -X GET "$pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" -q length)
+          if [ "$open" != 0 ]; then echo "Already open"; exit 0; fi
+          title=${MESSAGE%%$'\n'*}
+          # Without the @, a display name can't notify a stranger on GitHub.
+          gh api "$pulls" -f base=master -f head="$BRANCH" -f title="$title" -f body="Made by ${AUTHOR//@/}." -q .html_url

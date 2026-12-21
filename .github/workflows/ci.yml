@@ -1,8 +1,6 @@
 name: CI
-on:
-  push:
-    branches: [master]
-  pull_request:
+# Every branch, rather than pull requests: ones opened by github-actions don't start workflows.
+on: push
 
 permissions:
   contents: read
