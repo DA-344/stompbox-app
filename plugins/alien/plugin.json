@@ -1,0 +1,42 @@
+{
+  "apiVersion": 2,
+  "id": "alien",
+  "name": "Alien",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Take me to your voice channel.",
+  "description": "A thin throat, a pitch that never stays still, and a metallic buzz on top.",
+  "color": "lilac",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "wobble",
+        "label": "Wobble",
+        "min": 0,
+        "max": 100,
+        "default": 25,
+        "unit": "%"
+      },
+      {
+        "id": "buzz",
+        "label": "Buzz",
+        "min": 0,
+        "max": 100,
+        "default": 30,
+        "unit": "%"
+      },
+      {
+        "id": "pitch",
+        "label": "Pitch",
+        "min": -12,
+        "max": 12,
+        "default": 3,
+        "unit": "st"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
