@@ -1,0 +1,34 @@
+{
+  "apiVersion": 2,
+  "id": "crowd",
+  "name": "Crowd",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "You, you, you and you.",
+  "description": "Up to five more people say what you say, each with a slightly different voice and never quite in time.",
+  "color": "tangerine",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "people",
+        "label": "People",
+        "min": 1,
+        "max": 6,
+        "default": 4,
+        "unit": ""
+      },
+      {
+        "id": "spread",
+        "label": "Spread",
+        "min": 0,
+        "max": 100,
+        "default": 45,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
