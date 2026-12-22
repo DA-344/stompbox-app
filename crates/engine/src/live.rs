@@ -13,7 +13,7 @@ use cpal::{
 };
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 
-use crate::Chain;
+use crate::{Chain, sounds::{self, Player}};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -91,8 +91,9 @@ impl Live {
         self.mic_config.sample_rate
     }
 
-    /// Plays the microphone through the pedals until the result is dropped. With a monitor, the user hears it as well.
-    pub fn start(self, mut chain: Chain, switches: Arc<Switches>, monitor: Option<Pick>) -> Result<Running> {
+    /// Plays the microphone through the pedals until the result is dropped. `ears` is where the user hears sounds, and
+    /// their own voice if they switch that on.
+    pub fn start(self, mut chain: Chain, switches: Arc<Switches>, ears: Option<Pick>) -> Result<Running> {
         let rate = self.sample_rate() as usize;
         let lost = Arc::new(AtomicBool::new(false));
         let failed = || {
@@ -106,11 +107,14 @@ impl Live {
             }
         };
         let (output, mut ready) = play_into(&self.out, rate, failed())?;
-        let monitor = monitor.map(|wanted| {
+        let ears = ears.and_then(|wanted| {
             let host = cpal::default_host();
-            play_into(&pick(host.output_devices()?, host.default_output_device(), wanted, "output")?, rate, failed())
+            let device = host.output_devices().map_err(Into::into).and_then(|all| pick(all, host.default_output_device(), wanted, "output"));
+            // The others can still hear the user without it.
+            device.and_then(|device| play_into(&device, rate, failed())).map_err(|e| eprintln!("Can't play sounds here: {e}")).ok()
         });
-        let (monitor, mut monitor_ready) = monitor.transpose()?.unzip();
+        let (ears, mut ears_ready) = ears.unzip();
+        let (player, mut mixer) = sounds::player(rate as u32);
 
         let (new_chains, mut incoming) = RingBuffer::<Chain>::new(CHAINS);
         let (mut outgoing, old_chains) = RingBuffer::new(CHAINS);
@@ -118,6 +122,7 @@ impl Live {
 
         let mic_channels = self.mic_config.channels as usize;
         let mut mono = Vec::with_capacity(rate);
+        let mut sounds = vec![0.0; rate];
         let input = self.mic.build_input_stream(
             self.mic_config,
             move |data: &[f32], _: &_| {
@@ -134,26 +139,30 @@ impl Live {
                     if switches.effects.load(Relaxed) {
                         chain.process(&mut mono);
                     }
-                    if switches.muted.load(Relaxed) {
-                        mono.fill(0.0);
-                    }
-                    let _ = measured.push(Level { before, after: loudest(&mono) });
+                    let sounds = &mut sounds[..mono.len()];
+                    mixer.fill(sounds);
                     // When an output has stopped listening there's no room. Those samples are dropped.
-                    for &sample in &mono {
-                        let _ = ready.push(sample);
-                        if let Some(ready) = &mut monitor_ready {
-                            let _ = ready.push(sample);
+                    if let Some(ears) = &mut ears_ready {
+                        let own = if switches.monitor.load(Relaxed) { 1.0 } else { 0.0 };
+                        for (voice, sound) in mono.iter().zip(&*sounds) {
+                            let _ = ears.push((voice * own + sound).clamp(-1.0, 1.0));
                         }
                     }
+                    let sent = if switches.muted.load(Relaxed) { 0.0 } else { 1.0 };
+                    for (voice, sound) in mono.iter_mut().zip(&*sounds) {
+                        *voice = ((*voice + sound) * sent).clamp(-1.0, 1.0);
+                        let _ = ready.push(*voice);
+                    }
+                    let _ = measured.push(Level { before, after: loudest(&mono) });
                 }
             },
             failed(),
             None,
         )?;
-        for stream in [Some(&input), Some(&output), monitor.as_ref()].into_iter().flatten() {
+        for stream in [Some(&input), Some(&output), ears.as_ref()].into_iter().flatten() {
             stream.play()?;
         }
-        Ok(Running { _streams: (input, output, monitor), new_chains, old_chains, levels, lost })
+        Ok(Running { _streams: (input, output, ears), new_chains, old_chains, levels, lost, player })
     }
 }
 
@@ -187,12 +196,15 @@ pub struct Level {
 /// Can be changed from anywhere while it plays.
 pub struct Switches {
     pub effects: AtomicBool,
+    /// Nobody else hears anything, sounds included.
     pub muted: AtomicBool,
+    /// The user hears their own voice.
+    pub monitor: AtomicBool,
 }
 
 impl Default for Switches {
     fn default() -> Self {
-        Self { effects: true.into(), muted: false.into() }
+        Self { effects: true.into(), muted: false.into(), monitor: false.into() }
     }
 }
 
@@ -203,6 +215,7 @@ pub struct Running {
     old_chains: Consumer<Chain>,
     levels: Consumer<Level>,
     lost: Arc<AtomicBool>,
+    pub player: Player,
 }
 
 impl Running {

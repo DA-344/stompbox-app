@@ -1,3 +1,4 @@
+import { pluginHost } from "./plugins.js";
 import { drawScope } from "./scope.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -39,7 +40,11 @@ function el(tag, props = {}, ...children) {
 
 const save = () => invoke("update", { settings });
 const ask = (what, id = "") => invoke("ask", { what, id });
-const pluginOf = (id) => account.plugins.find((p) => p.manifest.id === id)?.manifest;
+/** The version on this PC, which can be older than the store's. */
+const pluginOf = (id) => account.here.find((p) => p.manifest.id === id)?.manifest;
+const listed = (id) => account.plugins.find((p) => p.manifest.id === id);
+const exists = (p) => !!(p.sha256 || p.pages);
+const host = pluginHost(document.querySelector(".frames"), (key) => open(key));
 function set(change) {
   Object.assign(settings, change);
   save();
@@ -112,7 +117,7 @@ function pedal(item, i) {
         })),
       el("div", { className: "pedal-tools" },
         tool(t("Left"), t("Move {name} earlier", { name }), i === 0, () => move(-1)),
-        tool(t("Remove"), t("Remove {name}", { name }), account.busy !== null, () => ask("remove", item.id)),
+        tool(t("Remove"), t("Remove {name}", { name }), account.busy !== null, () => remove(item.id)),
         tool(t("Right"), t("Move {name} later", { name }), i === settings.board.length - 1, () => move(1)))));
 }
 
@@ -121,7 +126,7 @@ const canvas = el("canvas", { "aria-hidden": true });
 const pushLevels = drawScope(canvas);
 
 function boardPage() {
-  const shelf = account.plugins.filter((p) => p.manifest.pedal && !(p.installed && p.sha256)).sort((a, b) => !a.sha256 - !b.sha256);
+  const shelf = account.plugins.filter((p) => !pluginOf(p.manifest.id) && !account.waiting.includes(p.manifest.id)).sort((a, b) => exists(b) - exists(a));
   const chain = el("ol", { className: `chain stage live ${settings.effects ? "" : "bypassed"}` },
     el("li", { className: "jack" }, t("Mic")),
     ...settings.board.filter((item) => pluginOf(item.id)).map(pedal),
@@ -132,16 +137,97 @@ function boardPage() {
           el("div", { className: "legend" }, legend("var(--surface-4)", t("Your voice")), legend("var(--glow)", t("What they hear"))))
       : setup(),
     ...problems(),
+    updates(),
     chain,
     settings.board.length === 0 && el("p", {}, t("Nothing between your mic and the game yet. Add a pedal to change how you sound.")),
     shelf.length > 0 && el("section", { className: "shelf" },
-      el("h2", {}, t("Add a pedal")),
-      el("ul", {}, ...shelf.map(({ manifest: p, sha256 }) => el("li", {},
+      el("h2", {}, t("Add plugins")),
+      el("ul", {}, ...shelf.map((it) => [it, it.manifest]).map(([it, p]) => el("li", {},
         el("button", {
-          disabled: !sha256 || account.busy !== null, "aria-label": t("Add {name}", { name: p.name }), onclick: () => ask("install", p.id),
+          disabled: !exists(it) || account.busy !== null, "aria-label": t("Add {name}", { name: p.name }), onclick: () => ask("install", p.id),
         }, el("span", { className: `mini ${p.color}` }), el("b", {}, p.name),
-          el("small", {}, account.busy === p.id ? t("Downloading...") : sha256 ? p.summary : t("Coming soon"))))))),
+          el("small", {}, account.busy === p.id ? t("Downloading...") : exists(it) ? p.summary : t("Coming soon"))))))),
+    yourPlugins(),
   ];
+}
+
+/** What stops working without a plugin, directly or through another one. */
+function dependents(id) {
+  const lost = new Set([id]);
+  for (let before = 0; before !== lost.size;) {
+    before = lost.size;
+    for (const { manifest: m } of account.here) if (m.requires.some((r) => lost.has(r.id))) lost.add(m.id);
+  }
+  lost.delete(id);
+  return [...lost];
+}
+const names = (ids) => new Intl.ListFormat(language()).format(ids.map((id) => pluginOf(id)?.name ?? listed(id)?.manifest.name ?? id));
+
+function remove(id) {
+  const lost = dependents(id);
+  if (!lost.length) return ask("remove", id);
+  popup("remove", t("Remove {name}?", { name: names([id]) }), [el("p", {}, t("These need it, so they go too: {names}.", { names: names(lost) }))],
+    [t("Remove all"), () => ask("remove", id)], [t("Keep them")]);
+}
+
+// Updates that were seen on the board don't get a dot any more.
+const seen = new Set(JSON.parse(localStorage.seenUpdates ?? "[]"));
+const updateKeys = () => account.updates.map((id) => `${id} ${listed(id)?.manifest.version}`);
+
+function updates() {
+  if (!account.updates.length) return null;
+  const row = (id) => {
+    const { name, version } = listed(id).manifest;
+    return el("li", {}, el("span", {}, el("b", {}, name), " ", el("span", { className: "muted" }, `${pluginOf(id)?.version} → ${version}`)),
+      el("button", { className: "button small", disabled: account.busy !== null, "aria-label": t("Update {name}", { name }), onclick: () => ask("update", id) },
+        account.busy === id ? t("Downloading...") : t("Update")));
+  };
+  return el("section", { className: "plugins" },
+    el("div", { className: "row" }, el("span", { className: "pill" }, t("New version")),
+      account.updates.length > 1 && el("button", { className: "text-button", disabled: account.busy !== null, onclick: () => ask("update") }, t("Update all"))),
+    el("ul", {}, ...account.updates.map(row)));
+}
+
+function yourPlugins() {
+  // Pedals have their buttons on them.
+  const others = account.here.map((p) => p.manifest).filter((m) => !m.pedal);
+  return others.length > 0 && el("section", { className: "plugins" },
+    el("h2", {}, t("Your other plugins")),
+    el("ul", {}, ...others.map(({ id, name, version, pages }) => el("li", {},
+      el("span", {}, el("b", {}, name), " ", el("span", { className: "muted" }, version)),
+      ...pages.map((p) => el("button", { className: "button small plain", "aria-label": t("Open {name}", { name: p.title }), onclick: () => open(`${id}/${p.id}`) }, t("Open"))),
+      el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Remove {name}", { name }), onclick: () => remove(id) }, t("Remove"))))));
+}
+
+const dialog = document.querySelector("dialog");
+/** Each of the buttons is [text, work]. The first is the main one. */
+function popup(about, title, content, ...buttons) {
+  if (dialog.open) return;
+  dialog.dataset.about = about;
+  dialog.replaceChildren(el("div", {}, el("h2", {}, title), ...content,
+    el("div", { className: "row" }, ...buttons.map(([text, work], i) => el("button", {
+      className: `button ${i ? "plain" : ""}`,
+      onclick: () => {
+        dialog.close();
+        work?.();
+      },
+    }, text)))));
+  dialog.showModal();
+}
+
+/** Asks about what was added on the website. Closing it with Escape leaves the question for the next time. */
+let asked = "";
+function askAboutNew() {
+  const about = account.waiting.join(" ");
+  if (about !== asked && dialog.open && dialog.dataset.about === "new") dialog.close();
+  if (!about) asked = "";
+  if (!about || about === asked || account.busy !== null || dialog.open) return;
+  asked = about;
+  const news = account.waiting.map((id) => listed(id).manifest);
+  popup("new", news.length === 1 ? t("{name} was added to your account", { name: news[0].name }) : t("{n} plugins were added to your account", { n: news.length }),
+    [el("ul", {}, ...news.map((m) => el("li", {}, el("span", { className: `mini ${m.color}` }), el("b", {}, m.name), el("small", {}, m.summary)))),
+      el("p", {}, t("Install on this PC? If you say no, it's removed from your account."))],
+    [t("Install"), () => ask("accept")], [t("No, remove"), () => ask("decline")]);
 }
 
 function legend(color, text) {
@@ -165,7 +251,7 @@ function problems() {
     const what = !status.installed ? t("The microphone couldn't be added.") : status.running ? "" : t("Can't hear your microphone. Trying again every few seconds.");
     found.push(`${what} ${status.error}`.trim());
   }
-  for (const plugin of status.broken.map(pluginOf).filter(Boolean)) {
+  for (const plugin of status.broken.map((id) => pluginOf(id)).filter(Boolean)) {
     found.push(t("{name} crashed, so your voice goes past it. Switch it off and on to try again.", { name: plugin.name }));
   }
   return found.map((text) => el("p", { className: "notice", role: "alert" }, text));
@@ -177,14 +263,15 @@ const accountError = () => ({
 })[account.error] ?? account.error;
 
 function loginPage() {
-  return el("main", { className: "login" },
+  return [
     el("img", { src: "icon.png", alt: "" }),
     el("h1", {}, account.connecting ? t("Continue in your browser") : t("Log in to Stompbox")),
     el("p", {}, account.connecting ? t("Log in with Discord there and choose Connect. This window follows by itself.") : t("Your plugins and your board come with your account.")),
     account.error && el("p", { className: "notice", role: "alert" }, accountError()),
     account.connecting
       ? el("button", { className: "text-button", onclick: () => ask("cancel") }, t("Cancel"))
-      : el("button", { className: "button discord", onclick: () => ask("login") }, t("Log in with Discord")));
+      : el("button", { className: "button discord", onclick: () => ask("login") }, t("Log in with Discord")),
+  ];
 }
 
 function settingsPage() {
@@ -227,30 +314,48 @@ function deck() {
   const key = (name, title, hint = "", className = "") => el("button", {
     className: `${className} ${settings[name] ? "on" : ""}`, "aria-pressed": settings[name], title: hint, onclick: () => set({ [name]: !settings[name] }),
   }, el("span", { className: "light" }), title);
-  return el("footer", { className: "deck" },
+  return [
     key("effects", t("Voice effects")),
     key("monitor", t("Hear myself"), t("Use headphones, or it will echo.")),
-    key("muted", t("Mute"), "", "danger"));
+    key("muted", t("Mute"), "", "danger"),
+  ];
 }
 
 function render() {
   // Everything is drawn again, so what has focus is found by where it was.
-  const all = () => [...document.querySelectorAll("button, select, input, [tabindex]")];
+  const all = () => [...document.querySelectorAll("body > :not(dialog) :is(button, select, input, [tabindex])")];
   const focused = all().indexOf(document.activeElement);
-  const scrolled = [document.querySelector("main")?.scrollTop ?? 0, document.querySelector(".chain")?.scrollLeft ?? 0];
-  const tab = (id, title) => el("button", { onclick: () => open(id), ...(page === id && { "aria-current": "page" }) }, title);
-  if (account.name === null) {
+  const [top, main, foot] = ["header", "main", "footer"].map((name) => document.querySelector(name));
+  const scrolled = [main.scrollTop, document.querySelector(".chain")?.scrollLeft ?? 0];
+  const tab = (id, title, dot) => el("button", { onclick: () => open(id), ...(page === id && { "aria-current": "page" }) }, title,
+    dot && el("span", { className: "new-dot", role: "img", "aria-label": t("New version"), title: t("New version") }));
+  const loggedIn = account.name !== null;
+  top.hidden = foot.hidden = !loggedIn;
+  main.classList.toggle("login", !loggedIn);
+  host.run(account.here, language());
+  const own = loggedIn && host.show(page);
+  main.hidden = own;
+  if (!loggedIn) {
     page = "board";
-    document.body.replaceChildren(loginPage());
+    if (dialog.open) dialog.close();
+    main.replaceChildren(...loginPage().filter(Boolean));
     return;
   }
-  document.body.replaceChildren(
-    el("header", { className: "top" },
-      el("div", { className: "brand" }, el("img", { src: "icon.png", alt: "" }), "Stompbox"),
-      el("nav", {}, tab("board", t("My board")), tab("settings", t("Settings")))),
-    el("main", {}, ...(page === "board" ? boardPage() : settingsPage()).filter(Boolean)),
-    deck());
-  document.querySelector("main").scrollTop = scrolled[0];
+  // The plugin with this page may be gone.
+  if (!own && page !== "settings") page = "board";
+  if (page === "board" && !document.hidden) {
+    updateKeys().forEach((key) => seen.add(key));
+    localStorage.seenUpdates = JSON.stringify([...seen].slice(-200));
+  }
+  top.replaceChildren(
+    el("div", { className: "brand" }, el("img", { src: "icon.png", alt: "" }), "Stompbox"),
+    el("nav", {}, tab("board", t("My board"), updateKeys().some((key) => !seen.has(key))),
+      ...host.pages().map(({ key, title }) => tab(key, title)), tab("settings", t("Settings"))));
+  foot.replaceChildren(...deck());
+  askAboutNew();
+  if (own) return;
+  main.replaceChildren(...(page === "board" ? boardPage() : settingsPage()).filter(Boolean));
+  main.scrollTop = scrolled[0];
   if (page === "board") document.querySelector(".chain").scrollLeft = scrolled[1];
   all()[focused]?.focus({ preventScroll: true });
 }

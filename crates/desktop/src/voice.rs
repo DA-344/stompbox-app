@@ -1,6 +1,7 @@
 //! Keeps the voice running, on a thread of its own. Everything else sends it commands.
 
 use std::{
+    collections::HashMap,
     error::Error,
     path::PathBuf,
     sync::{
@@ -13,7 +14,7 @@ use std::{
 };
 
 use cable::{Cable, Switched};
-use engine::{Chain, Controls, Live, Pick, Running, Switches};
+use engine::{Chain, Controls, Live, Pick, Running, Sound, Switches};
 use plugin_host::Host;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -23,6 +24,7 @@ use crate::{
     account::{Account, Request},
     plugins::Plugin,
     settings::{BoardPedal, Settings},
+    sounds::Sounds,
     tray,
 };
 
@@ -30,15 +32,29 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 const FRAME: Duration = Duration::from_millis(33);
 const RETRY: Duration = Duration::from_secs(3);
+/// How many bytes of sounds stay in memory.
+const MAX_LOADED: usize = 200 << 20;
 
 pub enum Command {
     Change(Box<dyn FnOnce(&mut Settings) + Send>),
     /// What the account has. The board is only used if the user hasn't changed it since `edits`.
     Plugins {
         plugins: Vec<Plugin>,
+        /// Whether any of them plays sounds, so the user has to hear them.
+        sounds: bool,
         board: Vec<BoardPedal>,
         edits: u64,
     },
+    /// Plays one of the user's sounds, from 0 to 1 loud and moved by some semitones.
+    Play {
+        id: String,
+        volume: f32,
+        pitch: f32,
+    },
+    /// Stops one, or all.
+    Stop(Option<String>),
+    /// Forgets what a sound was like, because it's gone.
+    Forget(String),
     /// Installs the microphone.
     Setup,
     Quit,
@@ -74,7 +90,7 @@ pub struct Voice {
 }
 
 impl Voice {
-    pub fn start(app: AppHandle, file: PathBuf, plugins: Vec<Plugin>) -> Self {
+    pub fn start(app: AppHandle, file: PathBuf, plugins: Vec<Plugin>, sounds: bool) -> Self {
         let mut settings = Settings::load(&file).checked(&plugins);
         settings.autostart = app.autolaunch().is_enabled().unwrap_or(false);
         let now = Arc::new(Mutex::new(Now { settings: settings.clone(), status: Status::default() }));
@@ -89,6 +105,9 @@ impl Voice {
                     app,
                     file,
                     plugins,
+                    sounds,
+                    loaded: HashMap::new(),
+                    playing: Vec::new(),
                     settings,
                     now,
                     visible,
@@ -136,6 +155,10 @@ struct Worker {
     app: AppHandle,
     file: PathBuf,
     plugins: Vec<Plugin>,
+    sounds: bool,
+    /// Sounds that were played before.
+    loaded: HashMap<String, Arc<Sound>>,
+    playing: Vec<String>,
     settings: Settings,
     now: Arc<Mutex<Now>>,
     visible: Arc<AtomicBool>,
@@ -173,7 +196,20 @@ impl Worker {
                         self.app.state::<Account>().send(Request::BoardChanged);
                     }
                 }
-                Ok(Command::Plugins { plugins, board, edits }) => self.take_over(plugins, board, edits),
+                Ok(Command::Plugins { plugins, sounds, board, edits }) => {
+                    let had = std::mem::replace(&mut self.sounds, sounds);
+                    self.take_over(plugins, board, edits);
+                    if had != sounds {
+                        self.start();
+                    }
+                }
+                Ok(Command::Play { id, volume, pitch }) => self.play(&id, volume, pitch),
+                Ok(Command::Stop(id)) => {
+                    if let Some(running) = &mut self.running {
+                        running.player.stop(id.as_deref());
+                    }
+                }
+                Ok(Command::Forget(id)) => drop(self.loaded.remove(&id)),
                 Ok(Command::Setup) => self.setup(),
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
@@ -184,6 +220,24 @@ impl Worker {
             self.tell();
         }
         self.save();
+    }
+
+    fn play(&mut self, id: &str, volume: f32, pitch: f32) {
+        if !self.loaded.contains_key(id) {
+            match self.app.state::<Sounds>().load(id) {
+                Ok(sound) => {
+                    let size = |sound: &Sound| sound.samples.len() * 4;
+                    if self.loaded.values().map(|s| size(s)).sum::<usize>() + size(&sound) > MAX_LOADED {
+                        self.loaded.clear();
+                    }
+                    self.loaded.insert(id.to_owned(), Arc::new(sound));
+                }
+                Err(problem) => return eprintln!("Can't play {id}: {problem}"),
+            }
+        }
+        if let (Some(running), Some(sound)) = (&mut self.running, self.loaded.get(id)) {
+            running.player.play(id, sound.clone(), volume.clamp(0.0, 1.0), pitch.clamp(-24.0, 24.0));
+        }
     }
 
     fn find_cable(&mut self) -> Result<()> {
@@ -240,8 +294,9 @@ impl Worker {
         let live = Live::new(Pick::Id(&mic), Pick::Id(&cable.speaker))?;
         self.rate = live.sample_rate();
         let chain = self.chain()?;
-        let monitor = self.settings.monitor.then_some(Pick::Default);
-        self.running = Some(live.start(chain, self.switches.clone(), monitor)?);
+        self.switches.monitor.store(self.settings.monitor, Relaxed);
+        let ears = (self.settings.monitor || self.sounds).then_some(Pick::Default);
+        self.running = Some(live.start(chain, self.switches.clone(), ears)?);
         Ok(())
     }
 
@@ -311,7 +366,8 @@ impl Worker {
         // Switching a crashed one on again gives it another chance.
         let again = same_pedals
             && old.board.iter().zip(&self.settings.board).zip(&self.controls).any(|((old, new), c)| !old.on && new.on && c.broken());
-        if old.mic != self.settings.mic || old.monitor != self.settings.monitor {
+        self.switches.monitor.store(self.settings.monitor, Relaxed);
+        if old.mic != self.settings.mic || (old.monitor != self.settings.monitor && !self.sounds) {
             self.start();
         } else if same_pedals && !again {
             self.turn_knobs();
@@ -347,6 +403,11 @@ impl Worker {
             if running.lost() {
                 self.start();
             }
+        }
+        let playing = self.running.as_mut().map(|r| r.player.playing()).unwrap_or_default();
+        if playing != self.playing {
+            let _ = self.app.emit("playing", &playing);
+            self.playing = playing;
         }
         if self.retry.is_some_and(|at| Instant::now() >= at) {
             self.start();

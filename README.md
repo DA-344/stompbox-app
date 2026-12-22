@@ -1,6 +1,6 @@
 # Stompbox app
 
-The Windows app: voice effects now, and later a soundboard and anything else plugins add. It looks like the website, runs
+The Windows app: voice effects, a soundboard and anything else plugins add. It looks like the website, runs
 in the background, and has a command line for making plugins.
 The website is a separate repo, normally checked out next to this one as `../web`.
 
@@ -66,7 +66,16 @@ the website gets them. To try it all on one PC:
 
 A plugin is a folder in `plugins/` named after its id. It always has a `plugin.json`. Its code is a normal Rust project
 in the same folder (`Cargo.toml`, `src/lib.rs`), and its pages, shown inside the app, go in `pages/<page id>.html`.
-Voice effects implement `plugin_sdk::Effect` and call `export_effect!`, see `plugins/robot`. Only `robot` has code so far.
+Voice effects implement `plugin_sdk::Effect` and call `export_effect!`, see `plugins/robot`. The rest of
+what they can do is in `.claude/skills/stompbox-plugin/SKILL.md`. `robot`, `soundboard`, `soundboard-pitch` and
+`sound-editor` work so far.
+
+Pages run in frames without access to the app, the PC or the internet. They ask with messages through `ui/stompbox.js`, and
+`ui/plugins.js` checks what each plugin may do. `src/pages.rs` serves their files. Sounds are kept as WAV files in the
+app's settings folder, and those uploaded to the website are copied there.
+
+The app asks before it installs what was added on the website. Updates wait for the user too, except when they asked for
+them on the website, or when only the build changed and not the version.
 
 Plugins can need other plugins, which get installed first. A plugin can't need itself, and plugins can't need each other
 in a loop: the tests fail if they do.

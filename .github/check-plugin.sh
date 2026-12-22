@@ -23,4 +23,12 @@ if ! grep -Eq '"pedal"[[:space:]]*:[[:space:]]*null' "plugins/$id/plugin.json"; 
     exit 1
   fi
 fi
+for page in $(node -p 'JSON.parse(fs.readFileSync(process.argv[1])).pages.map((p) => p.id).join(" ")' "plugins/$id/plugin.json"); do
+  if [ ! -f "plugins/$id/pages/$page.html" ]; then echo "The page $page needs a file, pages/$page.html."; exit 1; fi
+done
+if compgen -G "plugins/$id/pages/*.js" > /dev/null; then
+  echo "Its scripts can be read:"
+  for script in plugins/"$id"/pages/*.js; do node --input-type=module --check < "$script"; done
+  if compgen -G "plugins/$id/pages/*-test.js" > /dev/null; then node --test plugins/"$id"/pages/*-test.js; fi
+fi
 echo "Passed."

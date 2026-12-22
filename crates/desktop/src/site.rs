@@ -17,10 +17,10 @@ use ureq::{
     tls::{RootCerts, TlsConfig, TlsProvider},
 };
 
-use crate::plugins::Listed;
+use crate::{plugins::Listed, sounds::Sound};
 
 const LOGIN_TIME: Duration = Duration::from_secs(300);
-const MAX_PLUGIN: u64 = 32 << 20;
+const MAX_DOWNLOAD: u64 = 32 << 20;
 
 /// Where the website is. While developing, STOMPBOX_SITE can be http://localhost:3000.
 pub fn address() -> String {
@@ -108,13 +108,20 @@ impl Site {
         self.send(Method::PUT, &format!("/plugins/{id}"), None).map(drop)
     }
 
+    /// Also removes the plugins that need it.
     pub fn remove(&self, id: &str) -> Result<()> {
-        self.send(Method::DELETE, &format!("/plugins/{id}"), None).map(drop)
+        self.send(Method::DELETE, &format!("/plugins/{id}?all=1"), None).map(drop)
     }
 
-    pub fn download(&self, id: &str) -> Result<Vec<u8>> {
-        let mut answer = self.send(Method::GET, &format!("/plugins/{id}"), None)?;
-        answer.body_mut().with_config().limit(MAX_PLUGIN).read_to_vec().map_err(|_| Problem::Offline)
+    /// Something bigger, like a plugin's code at "/plugins/robot".
+    pub fn download(&self, path: &str) -> Result<Vec<u8>> {
+        let mut answer = self.send(Method::GET, path, None)?;
+        answer.body_mut().with_config().limit(MAX_DOWNLOAD).read_to_vec().map_err(|_| Problem::Offline)
+    }
+
+    /// The sounds uploaded there.
+    pub fn sounds(&self) -> Result<Vec<Sound>> {
+        self.send(Method::GET, "/sounds", None)?.body_mut().read_json().map_err(|_| Problem::Offline)
     }
 
     pub fn log_out(&self) -> Result<()> {

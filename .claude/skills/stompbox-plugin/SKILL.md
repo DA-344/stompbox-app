@@ -11,13 +11,15 @@ voice effect (a "pedal" with knobs), pages inside the app, functions other plugi
 ## What works today
 
 - **Pedals** work: Rust code, run live on the microphone.
-- **Pages, functions and permissions** can be declared, and page files are kept, but the app doesn't show or run them
-  yet. Say so to the person before making a plugin that depends on them, and don't invent an interface for them.
+- **Pages, functions, sounds and hotkeys** work since Stompbox 0.2: HTML, CSS and JavaScript, see "Pages" below.
+- The **`network`** permission can be declared, but nothing gets it yet. Say so to the person before making a plugin that
+  depends on it.
 
 ## Steps
 
 1. Settle what it should do. If the person was vague, choose something sensible and tell them, instead of asking a lot.
-2. Look at the existing plugins, so you don't repeat one or reuse an id. `robot` is the example to follow.
+2. Look at the existing plugins, so you don't repeat one or reuse an id. `robot` is the example for
+   pedals, `soundboard` for pages, and `soundboard-pitch` for adding to another plugin.
 3. Write it and test it on this computer. If the tests can't run here, for example because Rust isn't installed, say so
    and offer to install it from https://rustup.rs. Never send untested code without the person knowing it's untested.
 4. Send it. That puts it on its own branch, `plugin/<id>`, and opens a pull request. The owner reviews and merges it.
@@ -31,6 +33,7 @@ voice effect (a "pedal" with knobs), pages inside the app, functions other plugi
     plugins/<id>/Cargo.toml       required, the package is called plugin-<id>
     plugins/<id>/src/lib.rs       required, more files can go next to it
     plugins/<id>/pages/<page>.html   one per page, with .css and .js next to it
+    plugins/<id>/pages/main.js       optional, runs in the background while the app is open
     plugins/<id>/README.md        optional
 
 Nothing outside the plugin's folder can change. There are no build scripts.
@@ -66,8 +69,9 @@ Nothing outside the plugin's folder can change. There are no build scripts.
 - `pedal`: `null` if it isn't a voice effect. Up to 4 controls. `label` up to 12 characters, `unit` up to 4.
 - `requires`: `[{ "id": "soundboard", "version": "1.0.0" }]`, meaning that version or later within the same major one.
   They get installed first. A plugin can't need itself, and plugins can't need each other in a loop.
-- `permissions`: `files` (the sounds folder), `hotkeys`, `network`. Ask only for what it uses.
-- `pages`: `[{ "id": "sounds", "title": "Sounds" }]`. `api`: function names like `playSound`.
+- `permissions`: `files` (the user's sounds), `hotkeys`, `network`. Ask only for what it uses.
+- `pages`: `[{ "id": "sounds", "title": "Sounds" }]`, each a tab in the app that shows `pages/sounds.html`.
+- `api`: names of the functions other plugins can call, like `playSound`.
 
 ## Pedal code
 
@@ -112,9 +116,67 @@ plugin_sdk::export_effect!(Louder);
 - Never return anything louder than what came in by accident, and keep feedback below 1.
 - It runs as WebAssembly with no files, network, clock or threads, and 64 MB of memory. Avoid other crates.
 
+## Pages
+
+A page is a normal HTML file that starts like this, and then loads its own files with relative addresses:
+
+```html
+<link rel="stylesheet" href="../stompbox.css">
+<script src="../stompbox.js"></script>
+<script type="module" src="sounds.js"></script>
+```
+
+`stompbox.css` has the app's look: its colors as variables (`--surface`, `--text-2`, `--accent`...), and the classes
+`button` (with `plain` or `small`), `text-button`, `stage`, `row`, `notice` and `muted`. Read `crates/desktop/ui/look.css`
+if you can. Without it, follow the soundboard's page.
+
+Pages run in a sandbox: no internet, no `localStorage`, no inline scripts, no `alert`, and only .html, .css and .js files.
+Everything else goes through `window.stompbox`. Everything that asks something returns a promise.
+
+`pages/main.js` is a module that runs from when the app starts, also while its window is hidden. Pages are only loaded once
+they're opened, so hotkeys, state and functions belong in `main.js`. A plugin with only a `main.js` needs no `pages` in
+plugin.json. A plugin without a pedal still has a `src/lib.rs`, with just a comment.
+
+```js
+// main.js
+stompbox.provide({
+  count: () => 3,                          // your pages use it with stompbox.self.count()
+  greet: (name, caller) => `Hi ${name}`,   // other plugins too, if it's in "api". `caller` is the id of who calls
+});
+stompbox.emit("changed", 3);               // for your pages and connected plugins
+
+// a page
+stompbox.self.on("changed", (value) => {});
+```
+
+- `provide(functions)`: call it once in `main.js`, even with `{}`. Calls wait until then, and fail after 20 seconds.
+- `plugin(id).someFunction(...)`, `plugin(id).on(event, listener)`: another plugin's. Only with one that yours requires, or
+  that requires yours. Values must be plain data, not functions.
+- `openPage(page, value)`: shows one of your own pages, which gets `value` with `stompbox.on("open", listener)`.
+- `storage.get()`, `storage.set(value)`: one value that's remembered, up to 1 MB as JSON.
+- With `files`: `sounds.list()` gives `{ id, name, hotkey, volume }`, and there's `sounds.add(name, audio)`, `change(sound)`,
+  `remove(id)`, `read(id)`, `play(id, { volume, pitch })` and `stop(id)`. `audio` is any audio file as an ArrayBuffer, or
+  a mono Float32Array at 48000 Hz. `volume` is 0 to 100 and `pitch` in semitones. Sounds reach everyone who hears the
+  user. `stompbox.on("sounds", ...)` tells about changes and `stompbox.on("playing", ...)` gives the ids that sound now.
+- With `hotkeys`: `hotkeys.set([{ id, keys: "Ctrl+1" }])` replaces all of yours, and `stompbox.on("hotkey", (id) => ...)`
+  hears them, also in games. `keysFrom(event)` turns a keydown into such a text, or null.
+- `translator(languages)`: texts are in English in the code and translated to es, ca, fr, de, it and pt-BR, see
+  `plugins/soundboard/pages/texts.js`. Use it for every text.
+
+What the soundboard offers others:
+
+- `listSounds()`, `playSound(id)`, `stopSound(id)`, `addSound(name, audio)`.
+- `addSoundEffect({ id, label, min, max, step, default, unit, option })`: a slider for each sound. `option` is "pitch" or "volume".
+- `addSoundAction({ id, label, call })`: a button for each sound, that calls `call` in your `api` with the sound's id.
+
+Call the last two from `main.js` every time it runs. The app restarts all plugins' pages when any of them changes.
+
 ## Tests
 
-Put them in `src/lib.rs`. Cover at least: a neutral setting leaves the voice alone (if it has one), the effect does what
+Pages: put anything worth testing in a module without `stompbox` or the page in it, and its tests in `pages/<name>-test.js`,
+for `node --test`. They don't reach the user. See `plugins/sound-editor/pages/edit-test.js`.
+
+Pedals: put them in `src/lib.rs`. Cover at least: a neutral setting leaves the voice alone (if it has one), the effect does what
 its description says, small blocks sound the same as one big one, and extreme knobs stay finite and don't blow up.
 
     cargo test -p plugin-<id>

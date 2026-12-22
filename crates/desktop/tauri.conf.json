@@ -15,12 +15,13 @@
         "minHeight": 560,
         "center": true,
         "visible": false,
+        "dragDropEnabled": false,
         "theme": "Dark",
         "backgroundColor": "#0a0810"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; frame-src http://plugin.localhost"
     }
   },
   "bundle": {

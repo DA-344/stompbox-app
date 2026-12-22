@@ -1,21 +1,28 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod hotkeys;
 mod key;
+mod pages;
 mod plugins;
 mod settings;
 mod site;
+mod sounds;
 mod tray;
 mod voice;
 
-use std::sync::atomic::Ordering::Relaxed;
+use std::{fs, path::PathBuf, sync::atomic::Ordering::Relaxed};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 use account::{Account, Request, Shown};
+use hotkeys::{Hotkeys, Wanted};
+use pages::Served;
 use settings::Settings;
+use sounds::{Sound, Sounds};
 use voice::{Command, Now, Voice};
 
 /// How Windows starts it by itself.
@@ -39,16 +46,26 @@ fn main() {
         // Has to be the first plugin.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BY_WINDOWS])))
-        .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate])
+        .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate, sounds, add_sound,
+            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, stop_sound, set_hotkeys, typing, plugin_data, save_plugin_data])
+        .manage(Served::default())
+        .register_uri_scheme_protocol("plugin", |context, request| context.app_handle().state::<Served>().answer(&request))
         .setup(move |app| {
             let mut folder = app.path().app_config_dir()?;
             if !site::address().starts_with("https:") {
                 folder.push("development");
             }
-            let (known, plugins) = account::last_known(&folder);
+            let (known, plugins, pages) = account::last_known(&folder);
+            app.state::<Served>().set(pages);
+            app.manage(Sounds::open(folder.join("sounds")));
+            app.manage(PluginData(folder.join("plugin-data")));
+            let handle = app.handle().clone();
+            app.manage(Hotkeys::start(move |plugin, id| {
+                let _ = handle.emit("hotkey", json!({ "plugin": plugin, "id": id }));
+            }));
             let file = folder.join("settings.json");
             let unsent = known.differs(&Settings::load(&file).checked(&plugins), &plugins);
-            app.manage(Voice::start(app.handle().clone(), file, plugins));
+            app.manage(Voice::start(app.handle().clone(), file, plugins, known.has_sounds()));
             app.manage(Account::start(app.handle().clone(), folder, known, unsent));
             tray::create(app)?;
             if !(first == BY_WINDOWS && app.state::<Voice>().now().settings.start_hidden) {
@@ -116,13 +133,19 @@ fn microphones() -> Result<Vec<(String, String)>, String> {
 
 /// Things to do with the account. `id` is for those about a plugin.
 #[tauri::command]
-fn ask(account: State<Account>, what: &str, id: String) {
+fn ask(account: State<Account>, hotkeys: State<Hotkeys>, what: &str, id: String) {
+    if what == "logout" {
+        hotkeys.clear();
+    }
     account.send(match what {
         "login" => Request::LogIn,
         "cancel" => Request::Cancel,
         "logout" => Request::LogOut,
         "install" => Request::Install(id),
         "remove" => Request::Remove(id),
+        "update" => Request::Update(id),
+        "accept" => Request::Answer(true),
+        "decline" => Request::Answer(false),
         _ => return,
     });
 }
@@ -137,6 +160,124 @@ fn translate(account: State<Account>, tray: State<tray::Tray>, language: String,
 #[tauri::command]
 fn add_microphone(voice: State<Voice>) {
     voice.send(Command::Setup);
+}
+
+// What the window does for plugins. It checks what each of them may do, see ui/plugins.js.
+
+type Answer<T> = Result<T, String>;
+
+fn told<T>(result: std::io::Result<T>) -> Answer<T> {
+    result.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn sounds(sounds: State<Sounds>) -> Vec<Sound> {
+    sounds.list()
+}
+
+/// The samples are the body. The rest comes in headers, in the form of a link's query, as names can have any letter.
+#[tauri::command(async)]
+fn add_sound(app: AppHandle, sounds: State<Sounds>, request: tauri::ipc::Request) -> Answer<Sound> {
+    let tauri::ipc::InvokeBody::Raw(samples) = request.body() else { return Err("no samples".into()) };
+    let about = request.headers().get("about").and_then(|v| v.to_str().ok()).ok_or("nothing about the sound")?;
+    let about = percent_decode(about).ok_or("that isn't text")?;
+    let about: Value = serde_json::from_str(&about).map_err(|e| e.to_string())?;
+    let sound = serde_json::from_value(about["sound"].clone()).map_err(|e| e.to_string())?;
+    let sound = told(sounds.add(sound, samples, about["website"].as_str().map(str::to_owned)))?;
+    let _ = app.emit("sounds", ());
+    Ok(sound)
+}
+
+/// Undoes JavaScript's `encodeURIComponent`.
+fn percent_decode(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        bytes.push(if byte == b'%' {
+            let mut digit = || char::from(rest.next()?).to_digit(16);
+            (digit()? * 16 + digit()?) as u8
+        } else {
+            byte
+        });
+    }
+    String::from_utf8(bytes).ok()
+}
+
+#[tauri::command]
+fn change_sound(app: AppHandle, sounds: State<Sounds>, sound: Sound) -> Answer<()> {
+    told(sounds.change(sound))?;
+    let _ = app.emit("sounds", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn remove_sound(app: AppHandle, sounds: State<Sounds>, voice: State<Voice>, id: String) -> Answer<()> {
+    told(sounds.remove(&id))?;
+    voice.send(Command::Stop(Some(id.clone())));
+    voice.send(Command::Forget(id));
+    let _ = app.emit("sounds", ());
+    Ok(())
+}
+
+/// The WAV file.
+#[tauri::command(async)]
+fn read_sound(sounds: State<Sounds>, id: &str) -> Answer<tauri::ipc::Response> {
+    told(sounds.read(id)).map(tauri::ipc::Response::new)
+}
+
+/// A file from the website, in whatever format it was uploaded.
+#[tauri::command(async)]
+fn uploaded_sound(id: &str) -> Answer<tauri::ipc::Response> {
+    // The id is the website's own, but it ends up in an address.
+    if !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return Err("that isn't an id".into());
+    }
+    let site = site::Site::new(key::read().ok_or("logged out")?);
+    site.download(&format!("/sounds/{id}")).map(tauri::ipc::Response::new).map_err(|e| format!("{e:?}"))
+}
+
+#[tauri::command]
+fn play_sound(voice: State<Voice>, id: String, volume: f32, pitch: f32) {
+    voice.send(Command::Play { id, volume, pitch });
+}
+
+#[tauri::command]
+fn stop_sound(voice: State<Voice>, id: Option<String>) {
+    voice.send(Command::Stop(id));
+}
+
+#[tauri::command]
+fn set_hotkeys(hotkeys: State<Hotkeys>, plugin: &str, wanted: Vec<Wanted>) {
+    hotkeys.set(plugin, &wanted);
+}
+
+/// Hotkeys wait while the user types in the window.
+#[tauri::command]
+fn typing(hotkeys: State<Hotkeys>, on: bool) {
+    hotkeys.typing.store(on, Relaxed);
+}
+
+/// What plugins remember, a file for each.
+struct PluginData(PathBuf);
+
+impl PluginData {
+    fn file(&self, plugin: &str) -> Answer<PathBuf> {
+        let safe = !plugin.is_empty() && plugin.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        safe.then(|| self.0.join(format!("{plugin}.json"))).ok_or_else(|| "that isn't a plugin".into())
+    }
+}
+
+#[tauri::command]
+fn plugin_data(data: State<PluginData>, plugin: &str) -> Answer<Value> {
+    Ok(fs::read(data.file(plugin)?).ok().and_then(|json| serde_json::from_slice(&json).ok()).unwrap_or_default())
+}
+
+#[tauri::command]
+fn save_plugin_data(data: State<PluginData>, plugin: &str, value: Value) -> Answer<()> {
+    if value.to_string().len() > 1 << 20 {
+        return Err("a plugin can remember 1 MB at most".into());
+    }
+    told(plugins::write_json(&data.file(plugin)?, &value))
 }
 
 #[cfg(test)]
