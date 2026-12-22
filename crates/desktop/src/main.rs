@@ -9,6 +9,7 @@ mod settings;
 mod site;
 mod sounds;
 mod tray;
+mod updates;
 mod voice;
 
 use std::{fs, path::PathBuf, sync::atomic::Ordering::Relaxed};
@@ -23,6 +24,7 @@ use hotkeys::{Hotkeys, Wanted};
 use pages::Served;
 use settings::Settings;
 use sounds::{Sound, Sounds};
+use updates::Updates;
 use voice::{Command, Now, Voice};
 
 /// How Windows starts it by itself.
@@ -47,7 +49,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BY_WINDOWS])))
         .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate, sounds, add_sound,
-            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, stop_sound, set_hotkeys, typing, plugin_data, save_plugin_data])
+            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, stop_sound, set_hotkeys, typing, plugin_data, save_plugin_data, install_update, cancel_update])
         .manage(Served::default())
         .register_uri_scheme_protocol("plugin", |context, request| context.app_handle().state::<Served>().answer(&request))
         .setup(move |app| {
@@ -66,6 +68,7 @@ fn main() {
             let file = folder.join("settings.json");
             let unsent = known.differs(&Settings::load(&file).checked(&plugins), &plugins);
             app.manage(Voice::start(app.handle().clone(), file, plugins, known.has_sounds()));
+            app.manage(Updates::start(app.handle().clone(), folder.clone()));
             app.manage(Account::start(app.handle().clone(), folder, known, unsent));
             tray::create(app)?;
             if !(first == BY_WINDOWS && app.state::<Voice>().now().settings.start_hidden) {
@@ -77,6 +80,7 @@ fn main() {
             if let WindowEvent::Focused(true) = event {
                 // Back from the website, perhaps.
                 window.state::<Account>().send(Request::Refresh);
+                window.state::<Updates>().look();
             }
             let voice = window.state::<Voice>();
             if let WindowEvent::CloseRequested { api, .. } = event
@@ -93,6 +97,7 @@ fn main() {
             // Also when Windows shuts down.
             if let RunEvent::Exit = event {
                 app.state::<Voice>().quit();
+                app.state::<Updates>().finish();
             }
         });
 }
@@ -109,18 +114,30 @@ fn show_window(app: &AppHandle) {
 #[derive(Serialize)]
 struct Everything {
     account: Shown,
+    app: updates::Shown,
     #[serde(flatten)]
     now: Now,
 }
 
 #[tauri::command]
-fn load(voice: State<Voice>, account: State<Account>) -> Everything {
-    Everything { account: account.shown(), now: voice.now() }
+fn load(voice: State<Voice>, account: State<Account>, updates: State<Updates>) -> Everything {
+    Everything { account: account.shown(), app: updates.shown(), now: voice.now() }
 }
 
 #[tauri::command]
 fn update(voice: State<Voice>, settings: Settings) {
     voice.change(|now| *now = settings);
+}
+
+/// Closes the app, and opens the new version.
+#[tauri::command]
+fn install_update(updates: State<Updates>) {
+    updates.install();
+}
+
+#[tauri::command]
+fn cancel_update(updates: State<Updates>) {
+    updates.cancel();
 }
 
 /// Ids and names, without Stompbox itself.

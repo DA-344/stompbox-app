@@ -68,5 +68,17 @@
   "{n} plugins were added to your account": "Se han añadido {n} plugins a tu cuenta",
   "Install on this PC? If you say no, it's removed from your account.": "¿Instalar en este PC? Si dices que no, se quita de tu cuenta.",
   "Install": "Instalar",
-  "No, remove": "No, quitar"
+  "No, remove": "No, quitar",
+  "Update to {version}": "Actualizar a {version}",
+  "The update didn't work": "La actualización no ha funcionado",
+  "Stompbox still works as before. Try again in a while.": "Stompbox sigue funcionando como antes. Prueba otra vez en un rato.",
+  "OK": "Vale",
+  "Updating to {version}": "Actualizando a {version}",
+  "Stompbox closes and opens again by itself. Nobody hears you for a few seconds.": "Stompbox se cierra y se vuelve a abrir solo. Durante unos segundos no te oirá nadie.",
+  "Not now": "Ahora no",
+  "Updates": "Actualizaciones",
+  "You have Stompbox {version}.": "Tienes Stompbox {version}.",
+  "You have Stompbox {version}, the newest one.": "Tienes Stompbox {version}, la más nueva.",
+  "Install updates when I open Stompbox": "Instalar actualizaciones al abrir Stompbox",
+  "Never while you're using it.": "Nunca mientras lo estás usando."
 }

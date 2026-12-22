@@ -26,6 +26,8 @@ pub struct Settings {
     pub keep_running: bool,
     pub autostart: bool,
     pub start_hidden: bool,
+    /// Whether a new version installs itself when the app opens.
+    pub auto_update: bool,
     /// None for the one Windows is in.
     pub language: Option<String>,
 }
@@ -59,6 +61,7 @@ impl Default for Settings {
             keep_running: true,
             autostart: false,
             start_hidden: true,
+            auto_update: true,
             language: None,
         }
     }

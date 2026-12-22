@@ -14,5 +14,7 @@
 - `crates/cable/driver` is signed by Microsoft: never edit, reformat or rebuild those files, only replace them all with a newer release.
 - The app downloads plugins through the website (`src/site.rs`, `app/api/app` in its repo). When one side changes, change both.
 - A new `version` in `Cargo.toml` on `master` releases the app to everyone. Only change it when asked to release.
+- Installed apps update themselves from the releases. The names `*-setup.exe` and `*-portable.exe`, and `/api/app/version` and
+  `/download/<version>/<kind>` on the website, have to stay as they are, or people get stuck on an old version.
 - Never commit to the `built` branch. CI replaces it with the plugins built from `master`.
 - `crates/desktop/ui` copies the website's look and its 7 languages. A new text needs a translation in every `ui/locales` file.

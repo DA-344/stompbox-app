@@ -1,7 +1,7 @@
 //! Talks to the website, and logs in through the browser. The other side is `lib/connect.ts` and `app/api/app` in its repo.
 
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     thread,
     time::{Duration, Instant},
@@ -21,10 +21,12 @@ use crate::{plugins::Listed, sounds::Sound};
 
 const LOGIN_TIME: Duration = Duration::from_secs(300);
 const MAX_DOWNLOAD: u64 = 32 << 20;
+const MAX_APP: u64 = 300 << 20;
 
-/// Where the website is. While developing, STOMPBOX_SITE can be http://localhost:3000.
+/// Where the website is. While developing, STOMPBOX_SITE can be http://localhost:3000, when it runs or when it's built.
 pub fn address() -> String {
-    let other = if cfg!(debug_assertions) { std::env::var("STOMPBOX_SITE").ok() } else { None };
+    let built = || option_env!("STOMPBOX_SITE").map(str::to_owned);
+    let other = if cfg!(debug_assertions) { std::env::var("STOMPBOX_SITE").ok().or_else(built) } else { None };
     other.unwrap_or_else(|| "https://stompbox.dev-anony.dev".into())
 }
 
@@ -58,16 +60,65 @@ pub struct Site {
     pub language: String,
 }
 
+fn agent(longest: Duration) -> Agent {
+    let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
+    let config = Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(longest))
+        .http_status_as_error(false)
+        .https_only(address().starts_with("https:"))
+        .build();
+    config.into()
+}
+
+/// A version of the app.
+#[derive(Deserialize)]
+pub struct Release {
+    pub version: String,
+    pub setup: Option<File>,
+    pub portable: Option<File>,
+}
+
+#[derive(Deserialize)]
+pub struct File {
+    pub sha256: String,
+    pub size: u64,
+}
+
+/// The newest version of the app, if there is any. Works without logging in.
+pub fn newest() -> Result<Option<Release>> {
+    Site::new(String::new()).send(Method::GET, "/version", None)?.body_mut().read_json().map_err(|_| Problem::Offline)
+}
+
+/// `kind` is "setup" or "portable". `progress` gets how much is here, from 0 to 100, and says whether to go on.
+pub fn download_app(version: &str, kind: &str, size: u64, mut progress: impl FnMut(u8) -> bool) -> io::Result<Vec<u8>> {
+    let page = format!("{}/download/{version}/{kind}", address());
+    let mut answer = agent(Duration::from_secs(900)).get(page).call().map_err(io::Error::other)?;
+    if !answer.status().is_success() {
+        return Err(io::Error::other(format!("the website answered {}", answer.status())));
+    }
+    if size > MAX_APP {
+        return Err(io::Error::other("it's too big"));
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    // One more than it should have, so one that's too long doesn't look fine.
+    let mut body = answer.body_mut().as_reader().take(size + 1);
+    let mut chunk = vec![0; 64 << 10];
+    loop {
+        let read = body.read(&mut chunk)?;
+        bytes.extend_from_slice(&chunk[..read]);
+        if !progress((bytes.len() as u64 * 100 / size.max(1)).min(100) as u8) {
+            return Err(io::Error::other("cancelled"));
+        }
+        if read == 0 {
+            return Ok(bytes);
+        }
+    }
+}
+
 impl Site {
     pub fn new(key: String) -> Self {
-        let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-        let config = Agent::config_builder()
-            .tls_config(tls)
-            .timeout_global(Some(Duration::from_secs(20)))
-            .http_status_as_error(false)
-            .https_only(address().starts_with("https:"))
-            .build();
-        Self { agent: config.into(), key, language: "en".into() }
+        Self { agent: agent(Duration::from_secs(20)), key, language: "en".into() }
     }
 
     fn send(&self, method: Method, path: &str, body: Option<Value>) -> Result<Response<Body>> {

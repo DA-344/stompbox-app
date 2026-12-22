@@ -103,3 +103,6 @@ dialog li { display: grid; grid-template-columns: 34px 1fr; gap: 0 14px; align-i
 dialog li b { font-weight: 500; }
 dialog li small { font-size: .92rem; color: var(--muted); }
 @keyframes pop-in { from { opacity: 0; transform: scale(.9); } }
+progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--surface-4); }
+progress::-webkit-progress-bar { background: none; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; transition: width .2s; }

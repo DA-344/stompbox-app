@@ -6,7 +6,7 @@ const { listen } = window.__TAURI__.event;
 
 const LANGUAGES = { en: "English", es: "Español", ca: "Català", fr: "Français", de: "Deutsch", it: "Italiano", "pt-BR": "Português (Brasil)" };
 
-let { account, settings, status } = await invoke("load");
+let { account, settings, status, app } = await invoke("load");
 let mics = [];
 let page = "board";
 let texts = {};
@@ -199,7 +199,33 @@ function yourPlugins() {
       el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Remove {name}", { name }), onclick: () => remove(id) }, t("Remove"))))));
 }
 
+/** For a new version of the app itself. */
+const updateButton = () => app.newest && el("button", { className: "button small", disabled: app.progress !== null, onclick: () => invoke("install_update") }, t("Update to {version}", { version: app.newest }));
+
+/** Over everything while the app gets its new version, as it's about to close. */
+function showProgress() {
+  const open = dialog.open && dialog.dataset.about === "app";
+  if (app.progress === null) {
+    if (open) dialog.close();
+    if (app.failed) popup("app-failed", t("The update didn't work"), [el("p", {}, t("Stompbox still works as before. Try again in a while."))], [t("OK")]);
+    app.failed = false;
+    return;
+  }
+  if (!open) {
+    if (dialog.open) dialog.close();
+    asked = "";
+    popup("app", t("Updating to {version}", { version: app.newest }), [
+      el("p", {}, t("Stompbox closes and opens again by itself. Nobody hears you for a few seconds.")),
+      el("progress", { max: 100, "aria-label": t("Downloading...") }),
+    ], [t("Not now"), () => invoke("cancel_update")]);
+    dialog.querySelector(".button").classList.add("plain");
+  }
+  dialog.querySelector("progress").value = app.progress;
+}
+
 const dialog = document.querySelector("dialog");
+// Escape is another way to say no.
+dialog.addEventListener("cancel", () => dialog.dataset.about === "app" && invoke("cancel_update"));
 /** Each of the buttons is [text, work]. The first is the main one. */
 function popup(about, title, content, ...buttons) {
   if (dialog.open) return;
@@ -271,6 +297,7 @@ function loginPage() {
     account.connecting
       ? el("button", { className: "text-button", onclick: () => ask("cancel") }, t("Cancel"))
       : el("button", { className: "button discord", onclick: () => ask("login") }, t("Log in with Discord")),
+    updateButton(),
   ];
 }
 
@@ -298,6 +325,11 @@ function settingsPage() {
         check("keepRunning", t("Keep running when I close the window"), t("Find it by the clock on the taskbar. Right-click it there to quit.")),
         check("autostart", t("Open when Windows starts")),
         check("startHidden", t("Open without a window when Windows starts"), null, !settings.autostart)),
+      el("div", {},
+        el("h2", {}, t("Updates")),
+        el("p", {}, app.newest ? t("You have Stompbox {version}.", { version: app.current }) : t("You have Stompbox {version}, the newest one.", { version: app.current })),
+        updateButton() && el("div", {}, updateButton()),
+        check("autoUpdate", t("Install updates when I open Stompbox"), t("Never while you're using it."))),
       el("label", {}, t("Language"), select(language(), Object.entries(LANGUAGES), async (code) => {
         settings.language = code;
         await translate();
@@ -350,7 +382,8 @@ function render() {
   top.replaceChildren(
     el("div", { className: "brand" }, el("img", { src: "icon.png", alt: "" }), "Stompbox"),
     el("nav", {}, tab("board", t("My board"), updateKeys().some((key) => !seen.has(key))),
-      ...host.pages().map(({ key, title }) => tab(key, title)), tab("settings", t("Settings"))));
+      ...host.pages().map(({ key, title }) => tab(key, title)), tab("settings", t("Settings"))),
+    updateButton() || "");
   foot.replaceChildren(...deck());
   askAboutNew();
   if (own) return;
@@ -378,6 +411,12 @@ await listen("account", ({ payload }) => {
   account = payload;
   render();
 });
+await listen("app-update", ({ payload }) => {
+  const { newest } = app;
+  app = payload;
+  showProgress();
+  if (app.newest !== newest || app.progress === null) render();
+});
 // The board from the account, for example after changing it on the website.
 await listen("board", ({ payload }) => {
   settings.board = payload;
@@ -391,6 +430,7 @@ await listen("settings", ({ payload }) => {
   render();
 });
 // Again, because something may have changed before it was listening.
-({ account, settings, status } = await invoke("load"));
+({ account, settings, status, app } = await invoke("load"));
 await translate();
 render();
+if (app.progress !== null) showProgress();
