@@ -24,6 +24,7 @@
     "playSound",
     "stopSound",
     "addSound",
-    "addSoundEffect"
+    "addSoundEffect",
+    "addSoundAction"
   ]
 }
