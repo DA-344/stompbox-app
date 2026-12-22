@@ -8,6 +8,7 @@ use std::{
 use crate::{
     Chain,
     noise::{Cleaner, Gate},
+    shared::Shared,
     sounds::Mixer,
 };
 
@@ -45,6 +46,10 @@ pub struct Switches {
     pub sounds: Value,
     pub headphones: Value,
     pub out: Value,
+    /// How much of other programs goes along. The user hears those already, so only the others get it.
+    pub shared: Value,
+    /// Nobody hears the voice meanwhile.
+    pub shared_alone: AtomicBool,
     /// What's quieter than this, from 0 to 1, isn't let through.
     pub gate: Value,
     /// How much noise to take out, from 0 to 1.
@@ -65,6 +70,8 @@ impl Default for Switches {
             sounds: full(),
             headphones: full(),
             out: full(),
+            shared: Value::new(0.0),
+            shared_alone: false.into(),
             gate: Value::new(0.0),
             clean: Value::new(0.0),
         }
@@ -81,6 +88,8 @@ pub struct Level {
     pub voice: f32,
     pub sounds: f32,
     pub headphones: f32,
+    /// Other programs. Part of `sounds` too.
+    pub shared: f32,
 }
 
 /// Goes to a new volume little by little, because jumping there clicks.
@@ -103,30 +112,34 @@ const BEEP_VOLUME: f32 = 0.25;
 pub(crate) struct Desk {
     rate: f32,
     mixer: Mixer,
+    shared: Shared,
     cleaner: Cleaner,
     gate: Gate,
-    faders: [Fader; 6],
+    faders: [Fader; 7],
     /// How much of the beep there is, and where its wave is.
     beep: f32,
     turn: f32,
     sounds: Vec<f32>,
+    others: Vec<f32>,
     ears: Vec<f32>,
 }
 
 impl Desk {
     /// `most` is the biggest part `process` will get.
-    pub fn new(rate: u32, mixer: Mixer, switches: &Switches, most: usize) -> Self {
+    pub fn new(rate: u32, mixer: Mixer, shared: Shared, switches: &Switches, most: usize) -> Self {
         let start = [&switches.mic, &switches.voice, &switches.sounds, &switches.out].map(|v| Fader(v.get()));
         let [mic, voice, sounds, out] = start;
         Self {
             rate: rate as f32,
             mixer,
+            shared,
             cleaner: Cleaner::new(rate),
             gate: Gate::default(),
-            faders: [mic, voice, sounds, out, Fader(0.0), Fader(0.0)],
+            faders: [mic, voice, sounds, out, Fader(0.0), Fader(0.0), Fader(0.0)],
             beep: 0.0,
             turn: 0.0,
             sounds: vec![0.0; most],
+            others: vec![0.0; most],
             ears: vec![0.0; most],
         }
     }
@@ -134,7 +147,7 @@ impl Desk {
     /// Turns what the microphone heard into what the others hear. Also gives what the user hears.
     pub fn process(&mut self, voice: &mut [f32], chain: &mut Chain, switches: &Switches) -> (Level, &[f32]) {
         let on = |switch: &AtomicBool| if switch.load(Relaxed) { 1.0 } else { 0.0 };
-        let [mic, own, all_sounds, out, monitor, hear] = &mut self.faders;
+        let [mic, own, all_sounds, out, monitor, hear, share] = &mut self.faders;
 
         mic.apply(voice, switches.mic.get());
         voice.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
@@ -146,7 +159,11 @@ impl Desk {
         }
 
         let sounds = &mut self.sounds[..voice.len()];
-        let mute_voice = self.mixer.fill(sounds);
+        let mute_voice = self.mixer.fill(sounds) || switches.shared_alone.load(Relaxed);
+        // Also when nobody gets it, so it doesn't pile up.
+        let others = &mut self.others[..voice.len()];
+        self.shared.fill(others);
+        share.apply(others, switches.shared.get() * switches.sounds.get());
         own.apply(voice, if mute_voice { 0.0 } else { switches.voice.get() });
         all_sounds.apply(sounds, switches.sounds.get());
 
@@ -159,7 +176,8 @@ impl Desk {
                 *sample = *sample * (1.0 - self.beep) + (self.turn * TAU).sin() * BEEP_VOLUME * self.beep;
             }
         }
-        let (voice_level, sounds_level) = (loudest(voice), loudest(sounds));
+        let (voice_level, shared) = (loudest(voice), loudest(others));
+        let sounds_level = loudest(sounds).max(shared);
 
         let ears = &mut self.ears[..voice.len()];
         let headphones = switches.headphones.get();
@@ -173,10 +191,10 @@ impl Desk {
             *ear = (*ear + sound * (from + (to - from) * (i + 1) as f32 / length)).clamp(-1.0, 1.0);
         }
 
-        voice.iter_mut().zip(&*sounds).for_each(|(voice, sound)| *voice += sound);
+        voice.iter_mut().zip(&*sounds).zip(&*others).for_each(|((voice, sound), other)| *voice += sound + other);
         out.apply(voice, if switches.muted.load(Relaxed) { 0.0 } else { switches.out.get() });
         voice.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
-        let level = Level { before, after: loudest(voice), voice: voice_level, sounds: sounds_level, headphones: loudest(ears) };
+        let level = Level { before, after: loudest(voice), voice: voice_level, sounds: sounds_level, headphones: loudest(ears), shared };
         (level, ears)
     }
 }
@@ -190,13 +208,22 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::sounds::{How, Player, Sound, player};
+    use crate::{
+        shared::{Sharer, shared},
+        sounds::{How, Player, Sound, player},
+    };
 
     const RATE: u32 = 48_000;
 
     fn desk(switches: &Switches) -> (Player, Desk) {
+        let (player, _, desk) = desk_to_share(switches);
+        (player, desk)
+    }
+
+    fn desk_to_share(switches: &Switches) -> (Player, Sharer, Desk) {
         let (player, mixer) = player(RATE);
-        (player, Desk::new(RATE, mixer, switches, 480))
+        let (sharer, shared) = shared(RATE, RATE);
+        (player, sharer, Desk::new(RATE, mixer, shared, switches, 480))
     }
 
     /// What the others and the user hear in the end, for a voice that stays the same.
@@ -234,6 +261,31 @@ mod tests {
         near(settled(&mut desk, &switches, 0.4), (0.2, 0.15));
         switches.muted.store(true, Relaxed);
         near(settled(&mut desk, &switches, 0.4), (0.0, 0.15));
+    }
+
+    #[test]
+    fn only_the_others_hear_other_programs() {
+        let switches = Switches::default();
+        switches.monitor.store(true, Relaxed);
+        let (_player, mut sharer, mut desk) = desk_to_share(&switches);
+        let (mut program, from) = rtrb::RingBuffer::new(1 << 20);
+        sharer.add(from);
+        let mut settled = |desk: &mut Desk, voice: f32| {
+            let mut result = (0.0, 0.0);
+            for _ in 0..200 {
+                (0..240).for_each(|_| program.push(0.2).unwrap());
+                let mut part = [voice; 240];
+                let ear = desk.process(&mut part, &mut Chain::default(), &switches).1[239];
+                result = (part[239], ear);
+            }
+            result
+        };
+        let near = |(a, b): (f32, f32), (c, d): (f32, f32)| assert!((a - c).abs() < 1e-3 && (b - d).abs() < 1e-3, "{a} {b}, not {c} {d}");
+        near(settled(&mut desk, 0.5), (0.5, 0.5));
+        switches.shared.set(1.0);
+        near(settled(&mut desk, 0.5), (0.7, 0.5));
+        switches.shared_alone.store(true, Relaxed);
+        near(settled(&mut desk, 0.5), (0.2, 0.0));
     }
 
     #[test]

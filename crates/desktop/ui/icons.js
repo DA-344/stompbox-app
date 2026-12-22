@@ -16,6 +16,7 @@ const ICONS = {
   headphones: `<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="2"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="2"/>`,
   people: `<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>`,
   search: `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>`,
+  share: `<rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8M10 8.200v4.600l4-2.300z"/>`,
   // The voices, by the id of their plugin
   robot: `<rect x="4" y="8" width="16" height="11" rx="2.5"/><path d="M12 8V4.5M9 12.5v1M15 12.5v1M9.5 16.2h5M2 12.5v3M22 12.5v3"/><circle cx="12" cy="3.5" r="1"/>`,
   cave: `<path d="M2.5 20 7 9l3 3 3.5-8L21.5 20zM9.5 20v-2.5a2.5 2.5 0 0 1 5 0V20"/>`,

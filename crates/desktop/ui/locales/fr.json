@@ -143,5 +143,14 @@
   "Stop sounds": "Arrêter les sons",
   "Hold it, and a beep covers what you say.": "Maintenez-le, et un bip couvre ce que vous dites.",
   "Plugins": "Plugins",
-  "Sound editor": "Éditeur de sons"
+  "Sound editor": "Éditeur de sons",
+  "Share": "Partager",
+  "Each voice has its own hotkeys in its settings.": "Chaque voix a ses propres raccourcis dans ses réglages.",
+  "Switch on and off": "Activer et désactiver",
+  "Only while you hold it": "Seulement tant que tu appuies",
+  "If it's on, it's off meanwhile.": "Si elle est activée, elle se désactive pendant ce temps.",
+  "The hotkeys work while it's on your board.": "Les raccourcis marchent quand elle est sur ton pedalboard.",
+  "Reset the knobs": "Réinitialiser les boutons",
+  "Done": "Terminé",
+  "Settings of {name}": "Réglages de {name}"
 }

@@ -27,7 +27,7 @@ use pages::Served;
 use settings::Settings;
 use sounds::{Sound, Sounds};
 use updates::Updates;
-use voice::{Command, Now, Voice};
+use voice::{Command, HowToShare, Now, Sharing, Voice};
 
 /// How Windows starts it by itself.
 const BY_WINDOWS: &str = "--with-windows";
@@ -51,7 +51,8 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BY_WINDOWS])))
         .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate, sounds, add_sound,
-            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, pause_sound, stop_sound, bleep, outputs, set_hotkeys, typing, plugin_data, save_plugin_data, install_update, cancel_update, details])
+            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, pause_sound, stop_sound, bleep, outputs, set_hotkeys, typing, plugin_data, save_plugin_data,
+            windows, window_preview, window_icon, share, change_sharing, stop_sharing, install_update, cancel_update, details])
         .manage(Served::default())
         .register_uri_scheme_protocol("plugin", |context, request| context.app_handle().state::<Served>().answer(&request))
         .setup(move |app| {
@@ -310,6 +311,55 @@ fn bleep(voice: State<Voice>, on: bool) {
 #[tauri::command]
 fn stop_sound(voice: State<Voice>, id: Option<String>) {
     voice.send(Command::Stop(id));
+}
+
+/// A window whose program can be shared.
+#[derive(Serialize)]
+struct Window {
+    id: isize,
+    title: String,
+    program: String,
+}
+
+#[tauri::command(async)]
+fn windows() -> Vec<Window> {
+    listen::open().into_iter().map(|listen::Window { id, title, program, .. }| Window { id, title, program }).collect()
+}
+
+/// A small BMP file, empty when there's nothing to see. 0 is the whole screen.
+#[tauri::command(async)]
+fn window_preview(id: isize) -> tauri::ipc::Response {
+    let picture = if id == 0 { listen::screen() } else { listen::find(id).and_then(|window| listen::preview(window.id)) };
+    tauri::ipc::Response::new(picture.unwrap_or_default())
+}
+
+#[tauri::command(async)]
+fn window_icon(id: isize) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(listen::find(id).and_then(|window| listen::icon(window.id)).unwrap_or_default())
+}
+
+/// Lets the others hear a window's program, or everything with 0.
+#[tauri::command(async)]
+fn share(voice: State<Voice>, id: isize, how: HowToShare) -> Answer<()> {
+    let (target, title, program) = if id == 0 {
+        (listen::Target::Everything, String::new(), String::new())
+    } else {
+        let window = listen::find(id).ok_or("gone")?;
+        (listen::Target::Program(window.process), window.title, window.program)
+    };
+    let listening = listen::Listening::start(target).map_err(|e| e.to_string())?;
+    voice.send(Command::Share(Some((Sharing { id, title, program, how }, listening))));
+    Ok(())
+}
+
+#[tauri::command]
+fn change_sharing(voice: State<Voice>, how: HowToShare) {
+    voice.send(Command::HowToShare(how));
+}
+
+#[tauri::command]
+fn stop_sharing(voice: State<Voice>) {
+    voice.send(Command::Share(None));
 }
 
 #[tauri::command]

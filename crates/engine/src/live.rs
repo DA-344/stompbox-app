@@ -16,6 +16,7 @@ use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use crate::{
     Chain, Level, Switches,
     desk::Desk,
+    shared::{self, Sharer},
     sounds::{self, Player},
 };
 
@@ -126,7 +127,8 @@ impl Live {
         let (ears, mut ears_ready) = ears.unzip();
         let (player, mixer) = sounds::player(rate as u32);
         let most = rate / LEVELS_PER_SECOND;
-        let mut desk = Desk::new(rate as u32, mixer, &switches, most);
+        let (sharer, shared) = shared::shared(SHARED_RATE, rate as u32);
+        let mut desk = Desk::new(rate as u32, mixer, shared, &switches, most);
 
         let (new_chains, mut incoming) = RingBuffer::<Chain>::new(CHAINS);
         let (mut outgoing, old_chains) = RingBuffer::new(CHAINS);
@@ -162,7 +164,7 @@ impl Live {
             stream.play()?;
         }
         let hears = ears.is_some();
-        Ok(Running { _streams: (input, output, ears), hears, new_chains, old_chains, levels, lost, player })
+        Ok(Running { _streams: (input, output, ears), hears, new_chains, old_chains, levels, lost, player, sharer })
     }
 }
 
@@ -179,6 +181,8 @@ fn play_into(out: &Device, rate: usize, failed: impl FnMut(cpal::Error) + Send +
 
 /// How many times a second the voice is measured.
 pub const LEVELS_PER_SECOND: usize = 200;
+/// How many samples a second a [`Sharer`] gets.
+pub const SHARED_RATE: u32 = 48_000;
 /// How many changes of pedals can be waiting.
 const CHAINS: usize = 4;
 
@@ -192,6 +196,7 @@ pub struct Running {
     pub hears: bool,
     lost: Arc<AtomicBool>,
     pub player: Player,
+    pub sharer: Sharer,
 }
 
 impl Running {

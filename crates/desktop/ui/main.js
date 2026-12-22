@@ -7,7 +7,7 @@ const { listen } = window.__TAURI__.event;
 
 const LANGUAGES = { en: "English", es: "Español", ca: "Català", fr: "Français", de: "Deutsch", it: "Italiano", "pt-BR": "Português (Brasil)" };
 
-let { account, settings, status, app } = await invoke("load");
+let { account, settings, status, app, sharing } = await invoke("load");
 let mics = [];
 let outputs = [];
 let details = "";
@@ -117,6 +117,21 @@ function knob(c, item) {
   return el("div", { className: "knob" }, dial, c.label, output);
 }
 
+/** The settings of one voice. */
+let drawAgain = () => {};
+function voiceSettings(id) {
+  const { name } = pluginOf(id);
+  const item = () => settings.board.find((other) => other.id === id);
+  const content = () => el("div", { className: "settings" },
+    hotkey(`pedal:${id}`, t("Switch on and off")),
+    hotkey(`hold:pedal:${id}`, t("Only while you hold it"), t("If it's on, it's off meanwhile.")),
+    !item()?.onBoard && el("p", {}, t("The hotkeys work while it's on your board.")),
+    el("div", {}, el("button", { className: "button small plain", onclick: () => { item().knobs = {}; set({}); } }, t("Reset the knobs"))));
+  popup("voice", name, [content()], [t("Done")]);
+  drawAgain = () => dialog.querySelector(".settings")?.replaceWith(content());
+}
+const gear = (id, name) => el("button", { className: "gear", title: t("Settings"), "aria-label": t("Settings of {name}", { name }), onclick: () => voiceSettings(id) }, icon("settings"));
+
 /** What the voice goes through. The rest is installed, but off the board. */
 const inChain = () => settings.board.filter((item) => item.onBoard && pluginOf(item.id));
 
@@ -138,6 +153,7 @@ function pedal(item, i) {
   const tool = (text, label, disabled, onclick) => el("button", { className: "text-button", "aria-label": label, disabled, onclick }, text);
   return el("li", {},
     el("div", { className: `pedal ${color} ${item.on ? "on" : ""}` },
+      gear(item.id, name),
       el("div", { className: "knobs" }, ...controls.map((c) => knob(c, item))),
       el("div", { className: "pedal-name" }, name),
       el("div", { className: "foot" },
@@ -258,6 +274,7 @@ function card({ manifest: m, ...it }) {
       item && (item.onBoard
         ? el("button", { className: "button small plain", "aria-label": t("Take {name} off the board", { name }), onclick: () => putOnBoard(id, false) }, t("Take off the board"))
         : el("button", { className: "button small", "aria-label": t("Put {name} on the board", { name }), onclick: () => putOnBoard(id, true) }, t("Put on the board"))),
+      item && el("button", { className: "text-button", "aria-label": t("Settings of {name}", { name }), onclick: () => voiceSettings(id) }, t("Settings")),
       el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Uninstall {name}", { name }), onclick: () => remove(id) }, t("Uninstall")),
     ] : [exists(it)
       ? el("button", { className: "button small", disabled: account.busy !== null || waiting, "aria-label": t("Add {name}", { name }), onclick: () => ask("install", id) }, account.busy === id ? t("Downloading...") : t("Install"))
@@ -417,6 +434,7 @@ function hotkeyField(id, placeholder = t("Press keys"), label) {
     if (keys) hotkeys[id] = keys;
     input.blur();
     set({ hotkeys });
+    drawAgain();
   };
   return input;
 }
@@ -551,9 +569,7 @@ const PARTS = {
       hotkey("hold:muted", t("Mute"), t("If you're muted, you can talk while you hold it.")),
       hotkey("hold:effects", t("Voice effects"), t("If they're off, they're on while you hold it.")),
       hotkey("bleep", t("Bleep"), t("A beep covers what you say."))),
-    inChain().length > 0 && el("div", {},
-      el("h2", {}, t("My board")),
-      ...inChain().map(({ id }) => hotkey(`pedal:${id}`, pluginOf(id).name))))],
+    el("p", { className: "muted" }, t("Each voice has its own hotkeys in its settings.")))],
   account: () => [el("div", { className: "settings" },
     el("div", {},
       el("h2", {}, t("Account")),
@@ -579,6 +595,16 @@ const bleep = (on) => invoke("bleep", { on });
 // The button may have been drawn again since it went down.
 for (const event of ["pointerup", "pointercancel", "blur"]) addEventListener(event, () => status.bleep && bleep(false));
 
+const quiet = () => !playing.length && !sharing;
+function showStop() {
+  const button = document.querySelector(".dock .stop");
+  if (button) button.disabled = quiet();
+}
+function stopSounds() {
+  invoke("stop_sound", { id: null });
+  invoke("stop_sharing");
+}
+
 /** Always within reach. */
 function dock() {
   const key = (className, name, title, hint, props) => el("button", { className, title: hint ?? title, ...props }, el("span", {}, icon(name)), title);
@@ -587,7 +613,7 @@ function dock() {
     onOff("effects", "power", t("Voice effects")),
     onOff("monitor", "ear", t("Hear myself"), t("Use headphones, or it will echo.")),
     el("button", { className: `big live ${settings.muted ? "off" : ""}`, title: t("Mute"), "aria-label": t("Mute"), "aria-pressed": settings.muted, onclick: () => set({ muted: !settings.muted }) }, icon(settings.muted ? "micOff" : "mic")),
-    key("stop", "stop", t("Stop sounds"), null, { disabled: !playing.length, onclick: () => invoke("stop_sound", { id: null }) }),
+    key("stop", "stop", t("Stop sounds"), null, { disabled: quiet(), onclick: stopSounds }),
     key(status.bleep ? "on" : "", "bleep", t("Bleep"), t("Hold it, and a beep covers what you say."), {
       "aria-pressed": status.bleep,
       onpointerdown: () => bleep(true),
@@ -627,7 +653,7 @@ function render() {
     el("img", { src: "icon.png", alt: "Stompbox" }),
     el("nav", {},
       tab("board", "mic", t("Voice")),
-      // Our own plugins' titles are translated here: t("Sounds"), t("Sound editor")
+      // Our own plugins' titles are translated here: t("Sounds"), t("Sound editor"), t("Share")
       ...host.pages().map(({ key, title }) => tab(key, key.split("/")[0], t(title))),
       tab("plugins", "plugin", t("Plugins"), updateKeys().some((key) => !seen.has(key)))),
     app.newest ? el("button", { className: "app-update", disabled: app.progress !== null, title: t("Update to {version}", { version: app.newest }), onclick: () => invoke("install_update") }, icon("update"), t("Update")) : "",
@@ -661,8 +687,11 @@ await listen("levels", ({ payload }) => {
 });
 await listen("playing", ({ payload }) => {
   playing = payload;
-  const button = document.querySelector(".dock .stop");
-  if (button) button.disabled = !playing.length;
+  showStop();
+});
+await listen("sharing", ({ payload }) => {
+  sharing = payload;
+  showStop();
 });
 await listen("status", ({ payload }) => {
   status = payload;
@@ -691,7 +720,8 @@ await listen("settings", ({ payload }) => {
   render();
 });
 // Again, because something may have changed before it was listening.
-({ account, settings, status, app } = await invoke("load"));
+({ account, settings, status, app, sharing } = await invoke("load"));
+host.startWith(sharing);
 await translate();
 render();
 if (app.progress !== null) showProgress();

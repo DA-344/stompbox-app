@@ -24,7 +24,11 @@ main > * { flex: none; width: 100%; max-width: 1120px; margin-inline: auto; }
 .chain > .jack:last-child { margin-right: auto; }
 .jack { font-weight: 500; font-size: .95rem; padding: 10px 14px; border-radius: var(--r); background: var(--surface-3); }
 
-.pedal { --body: #68b8ff; width: 200px; min-height: 326px; height: 100%; padding: 18px 14px 14px; border-radius: 18px; background: var(--body); color: var(--ink); display: flex; flex-direction: column; gap: 14px; box-shadow: inset 0 -8px 0 rgb(0 0 0 / 22%), inset 0 2px 0 rgb(255 255 255 / 30%); }
+.pedal { --body: #68b8ff; width: 200px; min-height: 326px; height: 100%; padding: 34px 14px 14px; border-radius: 18px; background: var(--body); color: var(--ink); display: flex; flex-direction: column; gap: 14px; box-shadow: inset 0 -8px 0 rgb(0 0 0 / 22%), inset 0 2px 0 rgb(255 255 255 / 30%); }
+.pedal { position: relative; }
+.gear { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 5px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.gear:hover { background: rgb(0 0 0 / 15%); }
+.gear svg { display: block; width: 22px; height: 22px; }
 .knobs { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; min-height: 92px; align-content: center; }
 .knob { width: 72px; text-align: center; font-size: 13.5px; line-height: 1.25; font-weight: 500; }
 .dial { width: 50px; height: 50px; margin: 0 auto 6px; border-radius: 50%; background: var(--ink); position: relative; transform: rotate(var(--turn)); cursor: ns-resize; touch-action: none; }
@@ -175,6 +179,8 @@ dialog > div { display: grid; gap: 14px; }
 dialog p { color: var(--text-2); }
 dialog ul { list-style: none; display: grid; gap: 12px; max-height: 45vh; overflow-y: auto; }
 dialog li { display: grid; grid-template-columns: 34px 1fr; gap: 0 14px; align-items: center; }
+dialog .settings { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+dialog .settings > div { justify-items: start; }
 dialog li b { font-weight: 500; }
 dialog li small { font-size: .92rem; color: var(--muted); }
 @keyframes pop-in { from { opacity: 0; transform: scale(.9); } }

@@ -42,6 +42,7 @@ pub enum Permission {
     Files,
     Hotkeys,
     Network,
+    Share,
 }
 
 #[derive(Debug, Deserialize)]
@@ -133,6 +134,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_permissions_and_unsafe_ids() {
+        assert!(Manifest::parse(&PAGE_EXAMPLE.replace("\"files\"", "\"share\"")).is_ok());
         assert!(Manifest::parse(&PAGE_EXAMPLE.replace("\"files\"", "\"root\"")).is_err());
         assert!(Manifest::parse(&PAGE_EXAMPLE.replace("\"soundboard\"", "\"../evil\"")).is_err());
         assert!(Manifest::parse(&EXAMPLE.replace("\"robot\"", "\"C:/robot\"")).is_err());

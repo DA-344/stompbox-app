@@ -143,5 +143,14 @@
   "Stop sounds": "Atura els sons",
   "Hold it, and a beep covers what you say.": "Mantén-lo premut i un xiulet tapa el que dius.",
   "Plugins": "Plugins",
-  "Sound editor": "Editor de so"
+  "Sound editor": "Editor de so",
+  "Share": "Compartir",
+  "Each voice has its own hotkeys in its settings.": "Cada veu té les seves dreceres a la seva configuració.",
+  "Switch on and off": "Activar i desactivar",
+  "Only while you hold it": "Només mentre ho mantens premut",
+  "If it's on, it's off meanwhile.": "Si està activada, es desactiva mentrestant.",
+  "The hotkeys work while it's on your board.": "Les dreceres funcionen mentre és a la teva pedalera.",
+  "Reset the knobs": "Restablir els controls",
+  "Done": "Fet",
+  "Settings of {name}": "Configuració de {name}"
 }

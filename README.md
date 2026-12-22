@@ -7,6 +7,7 @@ The website is a separate repo, normally checked out next to this one as `../web
     crates/plugin-format   plugin.json, and which plugins need which
     crates/engine          microphone, pedals, output
     crates/cable           the Stompbox microphone that games and Discord listen to
+    crates/listen          windows of other programs, and the sound they play
     crates/plugin-host     runs plugin code in a WebAssembly sandbox
     crates/plugin-sdk      what plugins are built with
     crates/desktop         the app: its window (`ui/`), tray icon and settings

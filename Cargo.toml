@@ -4,13 +4,14 @@ resolver = "3"
 members = ["crates/*", "plugins/*"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 publish = false
 
 [workspace.dependencies]
 cable = { path = "crates/cable" }
 engine = { path = "crates/engine" }
+listen = { path = "crates/listen" }
 plugin-host = { path = "crates/plugin-host" }
 plugin-format = { path = "crates/plugin-format" }
 plugin-sdk = { path = "crates/plugin-sdk" }
@@ -25,10 +26,15 @@ windows = { version = "0.62.2", features = [
     "Win32_Devices_FunctionDiscovery",
     "Win32_Devices_Properties",
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_Security_Credentials",
+    "Win32_Storage_Xps",
+    "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_System_Variant",

@@ -15,8 +15,9 @@ use std::{
 
 use cable::{Cable, Switched};
 use engine::{Chain, Controls, How, Live, Pick, Running, Sound, Switches};
+use listen::Listening;
 use plugin_host::Host;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -59,6 +60,9 @@ pub enum Command {
     Stop(Option<String>),
     /// Forgets what a sound was like, because it's gone.
     Forget(String),
+    /// Lets the others hear a program, or stops that.
+    Share(Option<(Sharing, Listening)>),
+    HowToShare(HowToShare),
     /// Installs the microphone.
     Setup,
     Quit,
@@ -78,11 +82,33 @@ pub struct Status {
     pub bleep: bool,
 }
 
+/// A program the others hear.
+#[derive(Clone, PartialEq, Serialize)]
+pub struct Sharing {
+    /// Of its window, or 0 for everything.
+    pub id: isize,
+    pub title: String,
+    pub program: String,
+    #[serde(flatten)]
+    pub how: HowToShare,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HowToShare {
+    /// In percent.
+    pub volume: u32,
+    pub paused: bool,
+    /// Nobody hears the user meanwhile.
+    pub mute_voice: bool,
+}
+
 /// What the window needs to know.
 #[derive(Clone, Serialize)]
 pub struct Now {
     pub settings: Settings,
     pub status: Status,
+    pub sharing: Option<Sharing>,
 }
 
 pub struct Voice {
@@ -99,7 +125,7 @@ impl Voice {
     pub fn start(app: AppHandle, file: PathBuf, plugins: Vec<Plugin>, sounds: bool) -> Self {
         let mut settings = Settings::load(&file).checked(&plugins);
         settings.autostart = app.autolaunch().is_enabled().unwrap_or(false);
-        let now = Arc::new(Mutex::new(Now { settings: settings.clone(), status: Status::default() }));
+        let now = Arc::new(Mutex::new(Now { settings: settings.clone(), status: Status::default(), sharing: None }));
         let visible = Arc::new(AtomicBool::new(false));
         let board_edits = Arc::new(AtomicU64::new(0));
         let (commands, received) = channel();
@@ -114,6 +140,7 @@ impl Voice {
                     sounds,
                     loaded: HashMap::new(),
                     playing: Vec::new(),
+                    shared: None,
                     settings,
                     now,
                     visible,
@@ -166,6 +193,7 @@ struct Worker {
     /// Sounds that were played before.
     loaded: HashMap<String, Arc<Sound>>,
     playing: Vec<String>,
+    shared: Option<(Sharing, Listening)>,
     settings: Settings,
     now: Arc<Mutex<Now>>,
     visible: Arc<AtomicBool>,
@@ -221,6 +249,16 @@ impl Worker {
                     }
                 }
                 Ok(Command::Forget(id)) => drop(self.loaded.remove(&id)),
+                Ok(Command::Share(shared)) => {
+                    self.shared = shared;
+                    self.set_switches();
+                }
+                Ok(Command::HowToShare(how)) => {
+                    if let Some((sharing, _)) = &mut self.shared {
+                        sharing.how = how;
+                    }
+                    self.set_switches();
+                }
                 Ok(Command::Setup) => self.setup(),
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {
@@ -259,7 +297,8 @@ impl Worker {
                 if let Some(running) = &mut self.running {
                     running.player.stop(None);
                 }
-                return;
+                self.shared = None;
+                return self.set_switches();
             }
             // Changes it back when the key goes up. So someone who's muted can talk while they hold it.
             (_, _) if let Some(what) = what.strip_prefix("hold:") => what,
@@ -292,6 +331,9 @@ impl Worker {
         switches.out.set(part(settings.volumes.out));
         switches.gate.set(settings.gate_level());
         switches.clean.set(part(settings.clean));
+        let how = self.shared.as_ref().map(|(sharing, _)| sharing.how).filter(|how| !how.paused);
+        switches.shared.set(how.map_or(0.0, |how| part(how.volume.min(100))));
+        switches.shared_alone.store(how.is_some_and(|how| how.mute_voice), Relaxed);
     }
 
     fn play(&mut self, id: &str, how: How) {
@@ -475,7 +517,7 @@ impl Worker {
         if let Some(running) = &mut self.running {
             // Shorter numbers, because they're sent as text.
             let round = |x: f32| (x * 1000.0).round() / 1000.0;
-            let levels: Vec<_> = running.levels().map(|l| [l.before, l.after, l.voice, l.sounds, l.headphones].map(round)).collect();
+            let levels: Vec<_> = running.levels().map(|l| [l.before, l.after, l.voice, l.sounds, l.headphones, l.shared].map(round)).collect();
             if self.visible.load(Relaxed) && !levels.is_empty() {
                 let _ = self.app.emit("levels", levels);
             }
@@ -484,6 +526,14 @@ impl Worker {
             }
         }
         self.tell_playing();
+        if let Some((_, listening)) = &self.shared {
+            if listening.over() {
+                self.shared = None;
+                self.set_switches();
+            } else if let Some(running) = &mut self.running {
+                listening.taps().for_each(|tap| running.sharer.add(tap));
+            }
+        }
         // The headphones they chose may be back.
         if let (Some(id), Some(running)) = (&self.settings.headphones, &self.running)
             && !running.hears
@@ -535,6 +585,11 @@ impl Worker {
             now.settings = self.settings.clone();
             let _ = self.app.emit("settings", &now.settings);
             tray::show(&self.app, &now.settings);
+        }
+        let sharing = self.shared.as_ref().map(|(sharing, _)| sharing);
+        if now.sharing.as_ref() != sharing {
+            now.sharing = sharing.cloned();
+            let _ = self.app.emit("sharing", &now.sharing);
         }
     }
 }

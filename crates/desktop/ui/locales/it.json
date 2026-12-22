@@ -143,5 +143,14 @@
   "Stop sounds": "Ferma i suoni",
   "Hold it, and a beep covers what you say.": "Tienilo premuto e un bip copre quello che dici.",
   "Plugins": "Plugin",
-  "Sound editor": "Editor audio"
+  "Sound editor": "Editor audio",
+  "Share": "Condividi",
+  "Each voice has its own hotkeys in its settings.": "Ogni voce ha le sue scorciatoie nelle sue impostazioni.",
+  "Switch on and off": "Attiva e disattiva",
+  "Only while you hold it": "Solo mentre lo tieni premuto",
+  "If it's on, it's off meanwhile.": "Se è attiva, nel frattempo si disattiva.",
+  "The hotkeys work while it's on your board.": "Le scorciatoie funzionano quando è sulla tua pedaliera.",
+  "Reset the knobs": "Reimposta le manopole",
+  "Done": "Fatto",
+  "Settings of {name}": "Impostazioni di {name}"
 }

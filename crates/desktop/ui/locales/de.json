@@ -143,5 +143,14 @@
   "Stop sounds": "Sounds stoppen",
   "Hold it, and a beep covers what you say.": "Halte es gedrückt, und ein Piepton überdeckt, was du sagst.",
   "Plugins": "Plugins",
-  "Sound editor": "Sound-Editor"
+  "Sound editor": "Sound-Editor",
+  "Share": "Teilen",
+  "Each voice has its own hotkeys in its settings.": "Jede Stimme hat ihre eigenen Tastenkürzel in ihren Einstellungen.",
+  "Switch on and off": "Ein- und ausschalten",
+  "Only while you hold it": "Nur solange du sie hältst",
+  "If it's on, it's off meanwhile.": "Ist sie an, geht sie solange aus.",
+  "The hotkeys work while it's on your board.": "Die Tastenkürzel gehen, solange sie auf deinem Board ist.",
+  "Reset the knobs": "Regler zurücksetzen",
+  "Done": "Fertig",
+  "Settings of {name}": "Einstellungen von {name}"
 }

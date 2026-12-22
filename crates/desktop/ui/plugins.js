@@ -16,6 +16,8 @@ export function pluginHost(box, openPage) {
   let plugins = new Map();
   let language = "en";
   let running = "";
+  /** What the others hear of other programs, if anything. */
+  let sharing = null;
   const calls = new Map();
   let last = 0;
 
@@ -82,6 +84,13 @@ export function pluginHost(box, openPage) {
       invoke("play_sound", { id, how: { volume: volume / 100, pitch, looped: !!loop, overlap: !!overlap, muteOthers: !!muteOthers, muteVoice: !!muteVoice } })),
     "sounds.pause": (plugin, id) => (may(plugin, "files"), invoke("pause_sound", { id })),
     "sounds.stop": (plugin, id = null) => (may(plugin, "files"), invoke("stop_sound", { id })),
+    "share.windows": (plugin) => (may(plugin, "share"), invoke("windows")),
+    "share.preview": (plugin, id) => (may(plugin, "share"), invoke("window_preview", { id })),
+    "share.icon": (plugin, id) => (may(plugin, "share"), invoke("window_icon", { id })),
+    "share.now": (plugin) => (may(plugin, "share"), sharing),
+    "share.start": (plugin, id, how) => (may(plugin, "share"), invoke("share", { id, how })),
+    "share.change": (plugin, how) => (may(plugin, "share"), invoke("change_sharing", { how })),
+    "share.stop": (plugin) => (may(plugin, "share"), invoke("stop_sharing")),
     "hotkeys.set": (plugin, wanted) => (may(plugin, "hotkeys"), invoke("set_hotkeys", { plugin, wanted: wanted.map(({ id, keys }) => ({ id, keys })) })),
   };
 
@@ -118,7 +127,15 @@ export function pluginHost(box, openPage) {
     return invoke("add_sound", samples, { headers: { about } });
   }
 
-  const usesFiles = (plugin) => plugins.get(plugin).permissions.includes("files");
+  const has = (permission) => (plugin) => plugins.get(plugin).permissions.includes(permission);
+  const [usesFiles, shares] = [has("files"), has("share")];
+  listen("sharing", ({ payload }) => {
+    sharing = payload;
+    broadcast("stompbox", "sharing", sharing, shares);
+  });
+  listen("levels", ({ payload }) => {
+    if (sharing) broadcast("stompbox", "share-level", Math.max(...payload.map((level) => level[5])), shares);
+  });
   listen("sounds", () => broadcast("stompbox", "sounds", undefined, usesFiles));
   listen("playing", ({ payload }) => broadcast("stompbox", "playing", payload, usesFiles));
   listen("hotkey", ({ payload: { plugin, id, down } }) => broadcast("stompbox", down ? "hotkey" : "hotkey-up", id, (other) => other === plugin));
@@ -148,6 +165,8 @@ export function pluginHost(box, openPage) {
 
   return {
     show,
+    /** What was shared before this window listened. */
+    startWith: (now) => (sharing = now),
     /** `here` is every plugin on this PC. Starts them again when something changed. */
     run(here, lang) {
       const all = here.filter((p) => p.pages);
@@ -161,6 +180,7 @@ export function pluginHost(box, openPage) {
       frames = new Map();
       box.replaceChildren();
       plugins = new Map(all.map((p) => [p.manifest.id, p.manifest]));
+      if (sharing && ![...plugins.keys()].some(shares)) invoke("stop_sharing");
       for (const plugin of plugins.keys()) add(plugin, plugin, "background.html");
     },
     pages: () => [...plugins.values()].flatMap((m) => m.pages.map((p) => ({ key: `${m.id}/${p.id}`, title: p.title }))),

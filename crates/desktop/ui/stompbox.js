@@ -61,7 +61,10 @@
     self: plugin(id),
     /** Tells your pages, and plugins connected to yours. They listen with `plugin(id).on(name, listener)`. */
     emit: (name, value) => tell({ emit: name, value }),
-    /** Things the app tells you: "sounds", "playing", "hotkey" (and "hotkey-up" when it's let go) and "open". */
+    /**
+     * Things the app tells you: "sounds", "playing", "hotkey" (and "hotkey-up" when it's let go) and "open".
+     * With the "share" permission also "sharing", and "share-level", from 0 to 1.
+     */
     on: (name, listener) => on("stompbox", name, listener),
     /** Shows one of your pages, which gets `value` with "open". */
     openPage: (page, value) => ask("openPage", page, value),
@@ -86,6 +89,23 @@
       pause: (id) => ask("sounds.pause", id),
       /** Without an id, all of them. */
       stop: (id) => ask("sounds.stop", id),
+    },
+    /**
+     * What other programs play, for everyone who hears the user. The user hears it from the program itself. Needs the
+     * "share" permission, and Stompbox 0.6.
+     */
+    share: {
+      /** The windows there are: { id, title, program }. The one in front comes first. */
+      windows: () => ask("share.windows"),
+      /** Pictures as ArrayBuffers, for a Blob with the type "image/bmp". Empty when there's none. 0 is the whole screen. */
+      preview: (id) => ask("share.preview", id),
+      icon: (id) => ask("share.icon", id),
+      /** { id, title, program, volume, paused, muteVoice }, or null. "sharing" tells when it changes. */
+      now: () => ask("share.now"),
+      /** With 0, everything except calls. There's one at a time. `volume` goes from 0 to 100. Fails with "gone" if it closed. */
+      start: (id, { volume = 100, paused = false, muteVoice = false } = {}) => ask("share.start", id, { volume, paused, muteVoice }),
+      change: ({ volume, paused, muteVoice }) => ask("share.change", { volume, paused, muteVoice }),
+      stop: () => ask("share.stop"),
     },
     /** All your hotkeys at once: [{ id, keys: "Ctrl+1" }]. They arrive with "hotkey". Needs the "hotkeys" permission. */
     hotkeys: { set: (all) => ask("hotkeys.set", all) },

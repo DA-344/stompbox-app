@@ -11,6 +11,7 @@ voice effect (a "pedal" with knobs), pages inside the app, functions other plugi
 ## What works today
 
 - **Pedals** work: Rust code, run live on the microphone.
+- **Sharing** what other programs play works since Stompbox 0.6, see `share` below.
 - **Pages, functions, sounds and hotkeys** work since Stompbox 0.2: HTML, CSS and JavaScript, see "Pages" below.
 - The **`network`** permission can be declared, but nothing gets it yet. Say so to the person before making a plugin that
   depends on it.
@@ -69,7 +70,8 @@ Nothing outside the plugin's folder can change. There are no build scripts.
 - `pedal`: `null` if it isn't a voice effect. Up to 4 controls. `label` up to 12 characters, `unit` up to 4.
 - `requires`: `[{ "id": "soundboard", "version": "1.0.0" }]`, meaning that version or later within the same major one.
   They get installed first. A plugin can't need itself, and plugins can't need each other in a loop.
-- `permissions`: `files` (the user's sounds), `hotkeys`, `network`. Ask only for what it uses.
+- `permissions`: `files` (the user's sounds), `hotkeys`, `share` (see the open windows and share their sound),
+  `network`. Ask only for what it uses.
 - `pages`: `[{ "id": "sounds", "title": "Sounds" }]`, each a tab in the app that shows `pages/sounds.html`.
 - `api`: names of the functions other plugins can call, like `playSound`.
 
@@ -161,6 +163,12 @@ stompbox.self.on("changed", (value) => {});
   user. `stompbox.on("sounds", ...)` tells about changes and `stompbox.on("playing", ...)` gives the ids that sound now.
 - With `hotkeys`: `hotkeys.set([{ id, keys: "Ctrl+1" }])` replaces all of yours, and `stompbox.on("hotkey", (id) => ...)`
   hears them, also in games. Since 0.5, `stompbox.on("hotkey-up", (id) => ...)` tells when they're let go. `keysFrom(event)` turns a keydown into such a text, or null.
+- With `share`, since Stompbox 0.6 (older ones leave the plugin out): `share.windows()` gives `{ id, title, program }`,
+  `share.preview(id)` and `share.icon(id)` a BMP picture as an ArrayBuffer, empty when there's none. `share.start(id, { volume, paused, muteVoice })`
+  lets everyone who hears the user hear that window's program, or all except calls with the id 0. There's one at a time, and
+  `share.change({ volume, paused, muteVoice })` needs all three. Also `share.stop()` and `share.now()`. `stompbox.on("sharing", ...)`
+  tells when it changes, also when the program closes, and `stompbox.on("share-level", ...)` how loud it is, from 0 to 1.
+  The user isn't played anything, because they already hear the program. See `plugins/share`.
 - `translator(languages)`: texts are in English in the code and translated to es, ca, fr, de, it and pt-BR, see
   `plugins/soundboard/pages/texts.js`. Use it for every text.
 

@@ -17,6 +17,7 @@ plugin-format.workspace = true
 plugin-host.workspace = true
 getrandom = "0.4.4"
 hound.workspace = true
+listen.workspace = true
 open = "5.4.5"
 serde.workspace = true
 serde_json.workspace = true
