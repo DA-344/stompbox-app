@@ -1,4 +1,6 @@
+import { createGraph } from "./graph.js";
 import { icon } from "./icons.js";
+import * as lanes from "./lanes.js";
 import { pluginHost } from "./plugins.js";
 import { drawScope } from "./scope.js";
 
@@ -119,105 +121,116 @@ function knob(c, item) {
 
 /** The settings of one voice. */
 let drawAgain = () => {};
-function voiceSettings(id) {
+function voiceSettings(source, id) {
   const { name } = pluginOf(id);
-  const item = () => settings.board.find((other) => other.id === id);
+  const what = source === "mic" ? id : `${source}/${id}`;
   const content = () => el("div", { className: "settings" },
-    hotkey(`pedal:${id}`, t("Switch on and off")),
-    hotkey(`hold:pedal:${id}`, t("Only while you hold it"), t("If it's on, it's off meanwhile.")),
-    el("div", {}, el("button", { className: "button small plain", onclick: () => { item().knobs = {}; set({}); } }, t("Reset the knobs"))));
+    hotkey(`pedal:${what}`, t("Switch on and off")),
+    hotkey(`hold:pedal:${what}`, t("Only while you hold it"), t("If it's on, it's off meanwhile.")),
+    el("div", {}, el("button", { className: "button small plain", onclick: () => { lanes.itemOf(settings, source, id).knobs = {}; set({}); } }, t("Reset the knobs"))));
   popup("voice", name, [content()], [t("Done")]);
   drawAgain = () => dialog.querySelector(".settings")?.replaceWith(content());
 }
-const gear = (id, name) => el("button", { className: "gear", title: t("Settings"), "aria-label": t("Settings of {name}", { name }), onclick: () => voiceSettings(id) }, icon("settings"));
-
-/** What the voice goes through. The rest is installed, but off the board. */
-const inChain = () => settings.board.filter((item) => item.onBoard && pluginOf(item.id));
+const gear = (source, id, name) => el("button", { className: "gear", title: t("Settings"), "aria-label": t("Settings of {name}", { name }), onclick: () => voiceSettings(source, id) }, icon("settings"));
 
 function putOnBoard(id, onBoard) {
-  settings.board.find((item) => item.id === id).onBoard = onBoard;
+  if (onBoard) lanes.itemOf(settings, "mic", id).onBoard = true;
+  else lanes.takeOff(settings, "mic", id);
   set({});
 }
 
-function pedal(item, i) {
+/** What's inside of a block, see graph.js. */
+function pedal(source, item, grip, off) {
   const { name, color, pedal: { controls } } = pluginOf(item.id);
-  const others = inChain();
-  const move = (by) => {
-    // Changes places with its neighbor, past those that are off the board.
-    const board = [...settings.board];
-    const [from, to] = [item, others[i + by]].map((it) => board.indexOf(it));
-    [board[from], board[to]] = [board[to], board[from]];
-    set({ board });
-  };
-  const tool = (text, label, disabled, onclick) => el("button", { className: "text-button", "aria-label": label, disabled, onclick }, text);
-  return el("li", {},
-    el("div", { className: `pedal ${color} ${item.on ? "on" : ""}` },
-      gear(item.id, name),
-      el("div", { className: "knobs" }, ...controls.map((c) => knob(c, item))),
+  return el("div", { className: `pedal ${color} ${item.on ? "on" : ""}` },
+    gear(source, item.id, name), grip, off,
+    el("div", { className: "knobs" }, ...controls.map((c) => knob(c, item))),
+    el("div", { className: "foot" },
+      el("span", { className: "light" }),
       el("div", { className: "pedal-name" }, name),
-      el("div", { className: "foot" },
-        el("span", { className: "light" }),
-        el("button", {
-          className: "switch", role: "switch", "aria-checked": item.on, "aria-label": t("{name} on", { name }),
-          onclick: () => { item.on = !item.on; set({}); },
-        })),
-      el("div", { className: "pedal-tools" },
-        tool(t("Left"), t("Move {name} earlier", { name }), i === 0, () => move(-1)),
-        tool(t("Take off"), t("Take {name} off the board", { name }), false, () => putOnBoard(item.id, false)),
-        tool(t("Right"), t("Move {name} later", { name }), i === others.length - 1, () => move(1)))));
+      el("button", {
+        className: "switch", role: "switch", "aria-checked": item.on, "aria-label": t("{name} on", { name }),
+        onclick: () => { item.on = !item.on; set({}); },
+      })));
+}
+
+let late = false;
+const graph = createGraph({
+  el, t, pedal,
+  settings: () => settings,
+  change: (work) => { work(settings); set({}); },
+  nameOf: (id) => pluginOf(id)?.name,
+  changed: () => late && render(),
+});
+
+/** Where sound comes from. The last two only with a plugin that has something to do with them. */
+function sources() {
+  const uses = (permission) => account.here.some((p) => p.pages && p.manifest.permissions.includes(permission));
+  return [
+    { id: "mic", icon: "mic", title: t("Your voice") },
+    uses("files") && { id: "sounds", icon: "pads", title: t("Your sounds") },
+    uses("share") && { id: "programs", icon: "share", title: t("Other programs") },
+  ].filter(Boolean);
 }
 
 // Kept between renders, so the picture doesn't start over.
 const canvas = el("canvas", { "aria-hidden": true });
 const pushLevels = drawScope(canvas);
 
-const isOn = (item) => item.onBoard && item.on;
-/** Puts a voice on, or takes it off if it was. The same as `Settings::choose` in the app. */
+/** What the effects on the page are for. */
+let source = "mic";
 function chooseVoice(id, alone = settings.oneVoice) {
-  const was = isOn(settings.board.find((item) => item.id === id));
-  for (const item of settings.board) {
-    if (item.id === id) Object.assign(item, { on: !was, onBoard: true });
-    else if (alone) Object.assign(item, { on: false, onBoard: false });
-  }
+  const before = lanes.chainOf(settings, source).some((item) => item.id === id);
+  lanes.choose(settings, source, id, alone);
+  // Another one comes after those that are there.
+  if (!alone && !before) lanes.place(settings, source, id, source);
   set({});
 }
+const isOn = (item) => lanes.isOn(settings, source, item);
+/** The hotkeys of the microphone don't say what they're for. */
+const forSource = (name) => (source === "mic" ? name : `${name}:${source}`);
+
 /** One that's being installed to be used at once. */
 let wanted = null;
 function chooseWanted() {
-  const item = settings.board.find(({ id }) => id === wanted);
-  if (!item || !pluginOf(wanted)) return;
+  const item = wanted && lanes.itemOf(settings, wanted.source, wanted.id);
+  if (!item || !pluginOf(item.id)) return;
+  const { id } = item;
+  const on = lanes.isOn(settings, wanted.source, item);
+  if (!on) lanes.choose(settings, wanted.source, id, settings.oneVoice);
   wanted = null;
-  if (!isOn(item)) chooseVoice(item.id);
+  if (!on) set({});
 }
 
-/** Next to the voices: the user's own, and any of them. */
+/** Next to the voices: none of them, and any of them. */
 function ownVoice() {
-  const on = !settings.board.some(isOn);
+  const on = !lanes.boardOf(settings, source).some(isOn);
+  const name = source === "mic" ? t("My voice") : t("No effect");
   return el("li", {},
-    el("button", { className: `disc own ${on ? "on" : ""}`, title: t("Nothing changes your voice."), "aria-label": t("My voice"), "aria-pressed": on, onclick: () => {
-      settings.board.forEach((item) => (item.on = false));
+    el("button", { className: `disc own ${on ? "on" : ""}`, title: t("Changes nothing."), "aria-label": name, "aria-pressed": on, onclick: () => {
+      lanes.boardOf(settings, source).forEach((item) => (item.on = false));
       set({});
-    } }, icon("mic")),
-    el("b", {}, t("My voice")), hotkeyField("clean", t("Add hotkey"), t("Hotkey for {name}", { name: t("My voice") })));
+    } }, icon(sources().find(({ id }) => id === source).icon)),
+    el("b", {}, name), hotkeyField(forSource("clean"), t("Add hotkey"), t("Hotkey for {name}", { name })));
 }
 function randomVoice() {
-  const others = settings.board.filter((item) => !isOn(item) && pluginOf(item.id));
+  const others = lanes.boardOf(settings, source).filter((item) => !isOn(item) && pluginOf(item.id));
   return el("li", {},
     el("button", { className: "disc own", title: t("Any of your voices."), "aria-label": t("Random"), disabled: !others.length, onclick: () => chooseVoice(others[Math.floor(Math.random() * others.length)].id, true) }, icon("dice")),
-    el("b", {}, t("Random")), hotkeyField("random", t("Add hotkey"), t("Hotkey for {name}", { name: t("Random") })));
+    el("b", {}, t("Random")), hotkeyField(forSource("random"), t("Add hotkey"), t("Hotkey for {name}", { name: t("Random") })));
 }
 
 /** Every voice there is, as something to click on. */
 function voice({ manifest: p, ...it }) {
   const { id, name } = p;
-  const item = settings.board.find((other) => other.id === id);
+  const item = lanes.itemOf(settings, source, id);
   const on = !!item && isOn(item);
   const click = () => {
     if (item) return chooseVoice(id);
-    wanted = id;
+    wanted = { source, id };
     ask("install", id);
   };
-  const below = item ? hotkeyField(`pedal:${id}`, t("Add hotkey"), t("Hotkey for {name}", { name }))
+  const below = item ? hotkeyField(source === "mic" ? `pedal:${id}` : `pedal:${source}/${id}`, t("Add hotkey"), t("Hotkey for {name}", { name }))
     : el("small", {}, account.busy === id ? t("Downloading...") : exists(it) ? t("Install") : t("Coming soon"));
   return el("li", {},
     el("button", {
@@ -231,10 +244,9 @@ function boardPage() {
   const voices = account.plugins.filter((p) => p.manifest.pedal);
   const missing = voices.filter((p) => exists(p) && !pluginOf(p.manifest.id) && !account.waiting.includes(p.manifest.id));
   const rank = (p) => (pluginOf(p.manifest.id) ? 0 : exists(p) ? 1 : 2);
-  const chain = el("ol", { className: `chain stage live ${settings.effects ? "" : "bypassed"}` },
-    el("li", { className: "jack" }, t("Mic")),
-    ...inChain().map(pedal),
-    el("li", { className: "jack" }, t("Game")));
+  const all = sources();
+  if (!all.some(({ id }) => id === source)) source = "mic";
+  const tab = ({ id, title }) => el("button", { onclick: () => { source = id; render(); }, ...(id === source && { "aria-current": "true" }) }, title);
   return [
     status.installed
       ? el("section", { className: "stage scope" }, canvas,
@@ -242,15 +254,13 @@ function boardPage() {
       : setup(),
     ...problems(),
     voices.length > 0 && el("section", { className: "voices" },
-      el("div", { className: "row" }, el("h2", {}, t("Voices")),
+      el("div", { className: "row" }, el("h2", {}, t("Effects")),
+        all.length > 1 && el("nav", { className: "tabs", "aria-label": t("What the effects are for") }, ...all.map(tab)),
         missing.length > 1 && el("button", { className: "button small plain", disabled: account.busy !== null, onclick: () => missing.forEach((p) => ask("install", p.manifest.id)) }, t("Install all of them ({n})", { n: missing.length })),
         el("label", { className: "only", title: t("Choosing a voice takes off the one you had. Without it, they add up.") },
           el("input", { type: "checkbox", checked: settings.oneVoice, onchange: (e) => set({ oneVoice: e.target.checked }) }), t("One at a time"))),
-      el("ul", { className: settings.effects ? "" : "bypassed" }, ownVoice(), randomVoice(), ...voices.sort((a, b) => rank(a) - rank(b)).map(voice))),
-    el("section", { className: "plugins" },
-      el("h2", {}, t("My board")),
-      chain,
-      inChain().length === 0 && el("p", { className: "muted" }, t("Nothing between your mic and the game yet. Add a pedal to change how you sound."))),
+      el("ul", { className: settings.effects || source !== "mic" ? "" : "bypassed" }, ownVoice(), randomVoice(), ...voices.sort((a, b) => rank(a) - rank(b)).map(voice))),
+    el("section", { className: "patch" }, el("h2", {}, t("My board")), graph.build(all, settings.board.length > 0)),
   ];
 }
 
@@ -311,7 +321,7 @@ function card({ manifest: m, ...it }) {
       item && (item.onBoard
         ? el("button", { className: "button small plain", "aria-label": t("Take {name} off the board", { name }), onclick: () => putOnBoard(id, false) }, t("Take off the board"))
         : el("button", { className: "button small", "aria-label": t("Put {name} on the board", { name }), onclick: () => putOnBoard(id, true) }, t("Put on the board"))),
-      item && el("button", { className: "text-button", "aria-label": t("Settings of {name}", { name }), onclick: () => voiceSettings(id) }, t("Settings")),
+      item && el("button", { className: "text-button", "aria-label": t("Settings of {name}", { name }), onclick: () => voiceSettings("mic", id) }, t("Settings")),
       el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Uninstall {name}", { name }), onclick: () => remove(id) }, t("Uninstall")),
     ] : [exists(it)
       ? el("button", { className: "button small", disabled: account.busy !== null || waiting, "aria-label": t("Add {name}", { name }), onclick: () => ask("install", id) }, account.busy === id ? t("Downloading...") : t("Install"))
@@ -422,8 +432,9 @@ function problems() {
     const what = !status.installed ? t("The microphone couldn't be added.") : status.running ? "" : t("Can't hear your microphone. Trying again every few seconds.");
     found.push(`${what} ${status.error}`.trim());
   }
-  for (const plugin of status.broken.map((id) => pluginOf(id)).filter(Boolean)) {
-    found.push(t("{name} crashed, so your voice goes past it. Switch it off and on to try again.", { name: plugin.name }));
+  if (status.running && lanes.isCut(settings, "mic")) found.push(t("Your voice isn't connected, so nobody hears you. Plug its cable in on your board."));
+  for (const plugin of new Set(status.broken.map((key) => pluginOf(key.split("/")[1])).filter(Boolean))) {
+    found.push(t("{name} crashed, so the sound goes past it. Switch it off and on to try again.", { name: plugin.name }));
   }
   return found.map((text) => el("p", { className: "notice", role: "alert" }, text));
 }
@@ -661,11 +672,14 @@ function dock() {
 }
 
 function render() {
+  // Whatever is being dragged would be gone.
+  late = graph.busy();
+  if (late) return;
   // Everything is drawn again, so what has focus is found by where it was.
   const all = () => [...document.querySelectorAll("body > :not(dialog) :is(button, select, input, [tabindex])")];
   const focused = all().indexOf(document.activeElement);
   const [rail, main, foot] = ["header", "main", "footer"].map((name) => document.querySelector(name));
-  const scrolled = [main.scrollTop, document.querySelector(".chain")?.scrollLeft ?? 0];
+  const scrolled = [main.scrollTop, graph.scroller()?.scrollLeft ?? 0];
   const dotted = (dot) => dot && el("span", { className: "new-dot", role: "img", "aria-label": t("New version"), title: t("New version") });
   const tab = (id, iconName, title, dot) => el("button", { onclick: () => open(id), ...(page === id && { "aria-current": "page" }) }, icon(iconName), title, dotted(dot));
   const loggedIn = account.name !== null;
@@ -700,7 +714,10 @@ function render() {
   if (own) return;
   main.replaceChildren(...PAGES[page]().filter(Boolean));
   main.scrollTop = scrolled[0];
-  if (page === "board") document.querySelector(".chain").scrollLeft = scrolled[1];
+  if (page === "board") {
+    graph.scroller().scrollLeft = scrolled[1];
+    graph.draw();
+  }
   const again = all()[focused];
   again?.focus({ preventScroll: true });
   if (again?.type === "text") again.setSelectionRange(again.value.length, again.value.length);
@@ -717,8 +734,8 @@ async function open(id) {
 
 await listen("levels", ({ payload }) => {
   pushLevels(payload);
-  const loudest = [0, 1, 2, 3, 4].map((i) => Math.max(...payload.map((level) => level[i])));
-  for (const node of document.querySelectorAll(".live")) node.style.setProperty("--level", loudest[1] ** 0.6);
+  const loudest = [0, 1, 2, 3, 4, 5].map((i) => Math.max(...payload.map((level) => level[i])));
+  for (const node of document.querySelectorAll(".live")) node.style.setProperty("--level", loudest[node.level ?? 1] ** 0.6);
   // From -60 to 0 dB, like the noise gate.
   for (const node of document.querySelectorAll(".meter")) node.style.setProperty("--level", Math.min(1, Math.max(0, 1 + Math.log10(loudest[node.level] || 1e-9) / 3)));
 });
@@ -745,9 +762,9 @@ await listen("app-update", ({ payload }) => {
   showProgress();
   if (app.newest !== newest || app.progress === null) render();
 });
-// The board from the account, for example after changing it on the website.
-await listen("board", ({ payload }) => {
-  settings.board = payload;
+// The boards after a hotkey, or after changing something on the website.
+await listen("boards", ({ payload }) => {
+  Object.assign(settings, payload);
   chooseWanted();
   render();
 });
@@ -755,7 +772,8 @@ await listen("settings", ({ payload }) => {
   // Mostly what this window just sent. Drawing it again would interrupt whoever is turning a knob.
   const same = ["effects", "muted", "monitor", "hearSounds", "overlay", "autostart"].every((key) => payload[key] === settings[key]);
   if (same) return;
-  Object.assign(settings, { ...payload, board: settings.board });
+  const { board, soundsBoard, programsBoard, loose } = settings;
+  Object.assign(settings, { ...payload, board, soundsBoard, programsBoard, loose });
   render();
 });
 // Again, because something may have changed before it was listening.

@@ -155,7 +155,7 @@ fn play(id: &str, given: &[&str], live: Live, cable: Option<&Cable>) -> Result<(
     let mut chain = Chain::default();
     chain.add(host.load(&sandbox::build(id)?, live.sample_rate() as f32)?, controls.clone());
     println!("{} -> {} -> {}", live.mic(), manifest.name, live.out());
-    let _running = live.start(chain, Default::default(), None)?;
+    let _running = live.start([chain, Chain::default(), Chain::default()], Default::default(), None)?;
     let _switched = cable.map(Switched::to).transpose()?;
     if cable.is_some() {
         println!("Apps that use the default microphone hear you now. In others, choose Stompbox.");

@@ -13,8 +13,8 @@ voice effect (a "pedal" with knobs), pages inside the app, functions other plugi
 - **Pedals** work: Rust code, run live on the microphone.
 - **Sharing** what other programs play works since Stompbox 0.6, see `share` below.
 - **Pages, functions, sounds and hotkeys** work since Stompbox 0.2: HTML, CSS and JavaScript, see "Pages" below.
-- The **`network`** permission can be declared, but nothing gets it yet. Say so to the person before making a plugin that
-  depends on it.
+- The **`network`** permission only gives sounds from myinstants.com, since Stompbox 0.8, see `online` below. There's no
+  other way to the internet yet. Say so to the person before making a plugin that depends on it.
 
 ## Steps
 
@@ -72,7 +72,7 @@ Nothing outside the plugin's folder can change. There are no build scripts.
 - `requires`: `[{ "id": "soundboard", "version": "1.0.0" }]`, meaning that version or later within the same major one.
   They get installed first. A plugin can't need itself, and plugins can't need each other in a loop.
 - `permissions`: `files` (the user's sounds), `hotkeys`, `share` (see the open windows and share their sound),
-  `network`. Ask only for what it uses.
+  `network` (look for sounds on the internet). Ask only for what it uses.
 - `pages`: `[{ "id": "sounds", "title": "Sounds" }]`, each a tab in the app that shows `pages/sounds.html`.
 - `api`: names of the functions other plugins can call, like `playSound`.
 
@@ -120,6 +120,7 @@ plugin_sdk::export_effect!(Louder);
   throat separately and tells the pitch of the voice (`heard()`), `Vocoder` makes a buzz or noise speak, `Room` is a reverb,
   and there are `Delay`, `Filter`, `Follower` (how loud it is), `Smooth`, `Turn` (sine and saw) and `Noise`. Create them in
   `new`. Read `crates/plugin-sdk/src/voice.rs` if you can. `body-swap`, `ghost`, `cave` and `echo` are short examples.
+- People also put pedals on their sounds and on other programs, so it can get music. It should do something sensible with it.
 - Whatever makes noise of its own has to be quiet while nobody speaks. A `Follower` says when they do.
 - Never return anything louder than what came in by accident, and keep feedback below 1.
 - It runs as WebAssembly with no files, network, clock or threads, and 64 MB of memory. Avoid other crates.
@@ -175,6 +176,9 @@ stompbox.self.on("changed", (value) => {});
   `share.change({ volume, paused, muteVoice })` needs all three. Also `share.stop()` and `share.now()`. `stompbox.on("sharing", ...)`
   tells when it changes, also when the program closes, and `stompbox.on("share-level", ...)` how loud it is, from 0 to 1.
   The user isn't played anything, because they already hear the program. See `plugins/share`.
+- With `network`, since Stompbox 0.8 (`stompbox.online` is missing in older ones, so check for it): `online.find(text, page)`
+  gives some of `{ file, name }` from myinstants.com, and what's popular without a text. `online.get(file)` is the sound as
+  an ArrayBuffer, for `sounds.add`. Both fail with "offline" when it can't be reached. See `plugins/soundboard`.
 - `translator(languages)`: texts are in English in the code and translated to es, ca, fr, de, it and pt-BR, see
   `plugins/soundboard/pages/texts.js`. Use it for every text.
 

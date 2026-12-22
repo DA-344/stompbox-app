@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs, io,
     path::Path,
 };
@@ -34,8 +34,15 @@ pub struct Settings {
     pub hear_sounds: bool,
     /// Whether choosing a voice takes the others off the board.
     pub one_voice: bool,
-    /// In the order the voice goes through them.
+    /// In the order the voice goes through them. This one is in the account too.
     pub board: Vec<BoardPedal>,
+    /// The same for the sounds and other programs, only on this PC.
+    pub sounds_board: Vec<BoardPedal>,
+    pub programs_board: Vec<BoardPedal>,
+    /// Pedals that are on a board without being connected, like "sounds/robot".
+    pub loose: BTreeSet<String>,
+    /// What doesn't get to the others, because its cable is out.
+    pub cut: BTreeSet<Source>,
     /// Whether Stompbox is Windows' default microphone while it's open.
     pub default_mic: bool,
     pub keep_running: bool,
@@ -67,6 +74,34 @@ pub struct Volumes {
 impl Default for Volumes {
     fn default() -> Self {
         Self { mic: 100, voice: 100, sounds: 100, headphones: 100, out: 100 }
+    }
+}
+
+/// Where sound comes from, in the order of the engine's `Chains`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    Mic,
+    Sounds,
+    Programs,
+}
+
+pub const SOURCES: [Source; engine::SOURCES] = [Source::Mic, Source::Sounds, Source::Programs];
+
+impl Source {
+    fn name(self) -> &'static str {
+        ["mic", "sounds", "programs"][self as usize]
+    }
+
+    /// How the window and hotkeys call one of its pedals.
+    pub fn key(self, id: &str) -> String {
+        format!("{}/{id}", self.name())
+    }
+
+    /// From a key, or only an id for the microphone's.
+    fn of(key: &str) -> Option<(Self, &str)> {
+        let Some((name, id)) = key.split_once('/') else { return Some((Self::Mic, key)) };
+        SOURCES.into_iter().find(|source| source.name() == name).map(|source| (source, id))
     }
 }
 
@@ -108,6 +143,10 @@ impl Default for Settings {
             monitor: false,
             hear_sounds: true,
             board: Vec::new(),
+            sounds_board: Vec::new(),
+            programs_board: Vec::new(),
+            loose: BTreeSet::new(),
+            cut: BTreeSet::new(),
             default_mic: true,
             keep_running: true,
             autostart: false,
@@ -133,9 +172,17 @@ impl Settings {
         write_json(file, self)
     }
 
-    /// What the voice goes through.
-    pub fn chain(&self) -> impl Iterator<Item = &BoardPedal> {
-        self.board.iter().filter(|p| p.on_board)
+    pub fn board_of(&self, source: Source) -> &Vec<BoardPedal> {
+        [&self.board, &self.sounds_board, &self.programs_board][source as usize]
+    }
+
+    pub fn board_mut(&mut self, source: Source) -> &mut Vec<BoardPedal> {
+        [&mut self.board, &mut self.sounds_board, &mut self.programs_board].into_iter().nth(source as usize).unwrap()
+    }
+
+    /// What the voice, or something else, goes through.
+    pub fn chain(&self, source: Source) -> impl Iterator<Item = &BoardPedal> {
+        self.board_of(source).iter().filter(move |p| p.on_board && !self.loose.contains(&source.key(&p.id)))
     }
 
     /// How loud the voice has to be, from 0 to 1. The setting is a place on the window's meters, which go from -60 to 0 dB.
@@ -152,8 +199,8 @@ impl Settings {
             "hearSounds" => &mut self.hear_sounds,
             "overlay" => &mut self.overlay,
             _ => {
-                let Some(id) = what.strip_prefix("pedal:") else { return false };
-                return self.choose(id, self.one_voice);
+                let Some((source, id)) = what.strip_prefix("pedal:").and_then(Source::of) else { return false };
+                return self.choose(source, id, self.one_voice);
             }
         };
         *switch = !*switch;
@@ -161,10 +208,14 @@ impl Settings {
     }
 
     /// Puts a voice on, or takes it off if it was. `alone` takes the others off the board. Whether it exists.
-    /// The same as `chooseVoice` in ui/main.js.
-    pub fn choose(&mut self, id: &str, alone: bool) -> bool {
-        let Some(was) = self.board.iter().find(|p| p.id == id).map(|p| p.on_board && p.on) else { return false };
-        for pedal in &mut self.board {
+    /// The same as `choose` in ui/lanes.js.
+    pub fn choose(&mut self, source: Source, id: &str, alone: bool) -> bool {
+        if !self.board_of(source).iter().any(|p| p.id == id) {
+            return false;
+        }
+        let was = self.chain(source).any(|p| p.id == id && p.on);
+        self.loose.remove(&source.key(id));
+        for pedal in self.board_mut(source) {
             if pedal.id == id {
                 (pedal.on, pedal.on_board) = (!was, true);
             } else if alone {
@@ -175,31 +226,31 @@ impl Settings {
     }
 
     /// Only the user's own voice.
-    pub fn clear(&mut self) {
-        self.board.iter_mut().for_each(|pedal| pedal.on = false);
+    pub fn clear(&mut self, source: Source) {
+        self.board_mut(source).iter_mut().for_each(|pedal| pedal.on = false);
     }
 
     /// One of the voices that aren't on, for any number.
-    pub fn random(&mut self, number: u32) -> bool {
-        let others: Vec<_> = self.board.iter().filter(|p| !(p.on_board && p.on)).map(|p| p.id.clone()).collect();
-        !others.is_empty() && self.choose(&others[number as usize % others.len()], true)
+    pub fn random(&mut self, source: Source, number: u32) -> bool {
+        let now: Vec<_> = self.chain(source).filter(|p| p.on).map(|p| &p.id).collect();
+        let others: Vec<_> = self.board_of(source).iter().map(|p| &p.id).filter(|id| !now.contains(id)).cloned().collect();
+        !others.is_empty() && self.choose(source, &others[number as usize % others.len()], true)
     }
 
     /// Leaves out pedals this app can't run, repeated ones, and values outside a knob's range.
     pub fn checked(mut self, plugins: &[Plugin]) -> Self {
-        let mut seen = HashSet::new();
-        self.board.retain_mut(|item| {
-            let plugin = plugins.iter().find(|p| p.manifest.id == item.id);
-            let Some(pedal) = plugin.and_then(|p| p.manifest.pedal.as_ref()) else { return false };
-            item.knobs.retain(|id, value| match pedal.controls.iter().find(|c| c.id == *id) {
-                Some(c) if value.is_finite() => {
-                    *value = value.clamp(c.min, c.max);
-                    true
-                }
-                _ => false,
-            });
-            seen.insert(item.id.clone())
-        });
+        for source in SOURCES {
+            check(self.board_mut(source), plugins);
+        }
+        // Every pedal can go on every board.
+        for board in [&mut self.sounds_board, &mut self.programs_board] {
+            let missing = self.board.iter().filter(|p| !board.iter().any(|other| other.id == p.id)).map(|p| p.id.clone());
+            let missing: Vec<_> = missing.map(|id| BoardPedal { id, on: false, on_board: false, knobs: BTreeMap::new() }).collect();
+            board.extend(missing);
+        }
+        let loose = std::mem::take(&mut self.loose);
+        let there = |key: &String| Source::of(key).is_some_and(|(source, id)| self.board_of(source).iter().any(|p| p.id == id && p.on_board));
+        self.loose = loose.into_iter().filter(there).collect();
         self.volumes.mic = self.volumes.mic.min(200);
         let Volumes { voice, sounds, headphones, out, .. } = &mut self.volumes;
         for percent in [voice, sounds, headphones, out, &mut self.gate, &mut self.clean] {
@@ -207,6 +258,23 @@ impl Settings {
         }
         self
     }
+}
+
+/// Takes out what this PC can't run, and what makes no sense.
+fn check(board: &mut Vec<BoardPedal>, plugins: &[Plugin]) {
+    let mut seen = HashSet::new();
+    board.retain_mut(|item| {
+        let plugin = plugins.iter().find(|p| p.manifest.id == item.id);
+        let Some(pedal) = plugin.and_then(|p| p.manifest.pedal.as_ref()) else { return false };
+        item.knobs.retain(|id, value| match pedal.controls.iter().find(|c| c.id == *id) {
+            Some(c) if value.is_finite() => {
+                *value = value.clamp(c.min, c.max);
+                true
+            }
+            _ => false,
+        });
+        seen.insert(item.id.clone())
+    });
 }
 
 #[cfg(test)]
@@ -238,11 +306,11 @@ mod tests {
         let pedal = |id: &str, on_board| BoardPedal { id: id.into(), on: on_board, on_board, knobs: BTreeMap::new() };
         let board = vec![pedal("robot", true), pedal("cave", false), pedal("echo", false)];
         let mut settings = Settings { board, ..Default::default() };
-        let on = |settings: &Settings| settings.chain().filter(|p| p.on).map(|p| p.id.clone()).collect::<Vec<_>>().join(" ");
+        let on = |settings: &Settings| settings.chain(Source::Mic).filter(|p| p.on).map(|p| p.id.clone()).collect::<Vec<_>>().join(" ");
         assert!(settings.toggle("pedal:cave") && settings.toggle("muted"));
-        assert_eq!((on(&settings).as_str(), settings.chain().count(), settings.muted), ("cave", 1, true));
+        assert_eq!((on(&settings).as_str(), settings.chain(Source::Mic).count(), settings.muted), ("cave", 1, true));
         settings.toggle("pedal:cave");
-        assert_eq!((on(&settings).as_str(), settings.chain().count()), ("", 1), "off, and still on the board");
+        assert_eq!((on(&settings).as_str(), settings.chain(Source::Mic).count()), ("", 1), "off, and still on the board");
         settings.one_voice = false;
         settings.toggle("pedal:robot");
         settings.toggle("pedal:cave");
@@ -258,14 +326,14 @@ mod tests {
         let mut settings = Settings { board: ["a", "b", "c"].map(pedal).into(), one_voice: false, ..Default::default() };
         let mut before = String::new();
         for number in [0, 7, u32::MAX, 4, 1, 1, 1] {
-            assert!(settings.random(number));
-            let now: Vec<_> = settings.chain().filter(|p| p.on).map(|p| p.id.clone()).collect();
+            assert!(settings.random(Source::Mic, number));
+            let now: Vec<_> = settings.chain(Source::Mic).filter(|p| p.on).map(|p| p.id.clone()).collect();
             assert!(now.len() == 1 && now[0] != before);
             before.clone_from(&now[0]);
         }
-        settings.clear();
-        assert!(settings.chain().all(|p| !p.on));
-        assert!(!Settings::default().random(3));
+        settings.clear(Source::Mic);
+        assert!(settings.chain(Source::Mic).all(|p| !p.on));
+        assert!(!Settings::default().random(Source::Mic, 3));
     }
 
     #[test]
@@ -288,5 +356,19 @@ mod tests {
         assert_eq!((wild.volumes.mic, wild.volumes.out, wild.volumes.voice, wild.gate), (200, 100, 100, 100));
         assert!((wild.gate_level() - 1.0).abs() < 0.001 && wild.corner == Corner::BottomRight);
         assert!((Settings { gate: 50, ..Default::default() }.gate_level() - 0.0316).abs() < 0.001);
+    }
+
+    #[test]
+    fn sounds_have_their_own_pedals() {
+        let plugins = [Plugin { manifest: Manifest::parse(include_str!("../../../plugins/robot/plugin.json")).unwrap(), sha256: String::new(), code: Vec::new() }];
+        let json = r#"{"board": [{"id": "robot", "on": true}], "loose": ["mic/robot", "sounds/robot", "moon/robot"], "cut": ["sounds"]}"#;
+        let mut settings = serde_json::from_str::<Settings>(json).unwrap().checked(&plugins);
+        assert_eq!(settings.loose.iter().collect::<Vec<_>>(), ["mic/robot"], "the others aren't there");
+        assert_eq!(settings.chain(Source::Mic).count(), 0, "it isn't connected");
+        assert!(settings.toggle("pedal:sounds/robot") && !settings.toggle("pedal:moon/robot"));
+        assert_eq!((settings.chain(Source::Sounds).count(), settings.chain(Source::Programs).count()), (1, 0));
+        assert!(settings.toggle("pedal:robot"));
+        assert!(settings.loose.is_empty() && settings.chain(Source::Mic).all(|p| p.on), "choosing it connects it");
+        assert_eq!(serde_json::to_value(&settings).unwrap()["cut"], serde_json::json!(["sounds"]));
     }
 }

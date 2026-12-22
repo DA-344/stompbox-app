@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    Chain,
+    Chains, SOURCES,
     noise::{Cleaner, Gate},
     shared::Shared,
     sounds::Mixer,
@@ -54,6 +54,8 @@ pub struct Switches {
     pub gate: Value,
     /// How much noise to take out, from 0 to 1.
     pub clean: Value,
+    /// Whether each of [`Chains`] is kept from the others. The user still hears what they asked for.
+    pub cut: [AtomicBool; SOURCES],
 }
 
 impl Default for Switches {
@@ -74,6 +76,7 @@ impl Default for Switches {
             shared_alone: false.into(),
             gate: Value::new(0.0),
             clean: Value::new(0.0),
+            cut: Default::default(),
         }
     }
 }
@@ -115,7 +118,7 @@ pub(crate) struct Desk {
     shared: Shared,
     cleaner: Cleaner,
     gate: Gate,
-    faders: [Fader; 7],
+    faders: [Fader; 9],
     /// How much of the beep there is, and where its wave is.
     beep: f32,
     turn: f32,
@@ -135,7 +138,7 @@ impl Desk {
             shared,
             cleaner: Cleaner::new(rate),
             gate: Gate::default(),
-            faders: [mic, voice, sounds, out, Fader(0.0), Fader(0.0), Fader(0.0)],
+            faders: [mic, voice, sounds, out, Fader(0.0), Fader(0.0), Fader(0.0), Fader(1.0), Fader(1.0)],
             beep: 0.0,
             turn: 0.0,
             sounds: vec![0.0; most],
@@ -144,10 +147,11 @@ impl Desk {
         }
     }
 
-    /// Turns what the microphone heard into what the others hear. Also gives what the user hears.
-    pub fn process(&mut self, voice: &mut [f32], chain: &mut Chain, switches: &Switches) -> (Level, &[f32]) {
+    /// Every source goes through its own pedals. Turns what the microphone heard into what the others hear. Also gives what the user hears.
+    pub fn process(&mut self, voice: &mut [f32], chains: &mut Chains, switches: &Switches) -> (Level, &[f32]) {
+        let [chain, sounds_chain, shared_chain] = chains;
         let on = |switch: &AtomicBool| if switch.load(Relaxed) { 1.0 } else { 0.0 };
-        let [mic, own, all_sounds, out, monitor, hear, share] = &mut self.faders;
+        let [mic, own, all_sounds, out, monitor, hear, share, voice_out, sounds_out] = &mut self.faders;
 
         mic.apply(voice, switches.mic.get());
         voice.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
@@ -160,10 +164,13 @@ impl Desk {
 
         let sounds = &mut self.sounds[..voice.len()];
         let mute_voice = self.mixer.fill(sounds) || switches.shared_alone.load(Relaxed);
+        sounds_chain.process(sounds);
         // Also when nobody gets it, so it doesn't pile up.
         let others = &mut self.others[..voice.len()];
         self.shared.fill(others);
-        share.apply(others, switches.shared.get() * switches.sounds.get());
+        shared_chain.process(others);
+        let [voice_cut, sounds_cut, shared_cut] = switches.cut.each_ref().map(|cut| 1.0 - on(cut));
+        share.apply(others, switches.shared.get() * switches.sounds.get() * shared_cut);
         own.apply(voice, if mute_voice { 0.0 } else { switches.voice.get() });
         all_sounds.apply(sounds, switches.sounds.get());
 
@@ -191,6 +198,8 @@ impl Desk {
             *ear = (*ear + sound * (from + (to - from) * (i + 1) as f32 / length)).clamp(-1.0, 1.0);
         }
 
+        voice_out.apply(voice, voice_cut);
+        sounds_out.apply(sounds, sounds_cut);
         voice.iter_mut().zip(&*sounds).zip(&*others).for_each(|((voice, sound), other)| *voice += sound + other);
         out.apply(voice, if switches.muted.load(Relaxed) { 0.0 } else { switches.out.get() });
         voice.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
@@ -231,7 +240,7 @@ mod tests {
         let mut result = (0.0, 0.0);
         for _ in 0..200 {
             let mut part = [voice; 240];
-            let ear = desk.process(&mut part, &mut Chain::default(), switches).1[239];
+            let ear = desk.process(&mut part, &mut Chains::default(), switches).1[239];
             result = (part[239], ear);
         }
         result
@@ -275,7 +284,7 @@ mod tests {
             for _ in 0..200 {
                 (0..240).for_each(|_| program.push(0.2).unwrap());
                 let mut part = [voice; 240];
-                let ear = desk.process(&mut part, &mut Chain::default(), &switches).1[239];
+                let ear = desk.process(&mut part, &mut Chains::default(), &switches).1[239];
                 result = (part[239], ear);
             }
             result
@@ -289,13 +298,61 @@ mod tests {
     }
 
     #[test]
+    fn what_is_cut_only_reaches_the_user() {
+        let switches = Switches::default();
+        switches.monitor.store(true, Relaxed);
+        let (mut player, mut desk) = desk(&switches);
+        player.play("a", Arc::new(Sound { samples: vec![0.2; 48_000], rate: RATE }), How { looped: true, ..How::default() });
+        let near = |(a, b): (f32, f32), (c, d): (f32, f32)| assert!((a - c).abs() < 1e-4 && (b - d).abs() < 1e-4, "{a} {b}, not {c} {d}");
+        switches.cut[1].store(true, Relaxed);
+        near(settled(&mut desk, &switches, 0.5), (0.5, 0.7));
+        switches.cut[0].store(true, Relaxed);
+        near(settled(&mut desk, &switches, 0.5), (0.0, 0.7));
+        switches.cut[1].store(false, Relaxed);
+        near(settled(&mut desk, &switches, 0.5), (0.2, 0.7));
+    }
+
+    #[test]
+    fn every_source_has_its_own_pedals() {
+        // A plugin that turns everything into its knob.
+        let wasm = wat::parse_str(
+            r#"(module (memory (export "memory") 1)
+                (func (export "stompbox_new") (param f32) (result i32) (i32.const 0))
+                (func (export "stompbox_process") (param i32 i32 i32) (local i32)
+                    (loop
+                        (f32.store (i32.mul (local.get 3) (i32.const 4)) (f32.load offset=1024 (i32.const 0)))
+                        (local.set 3 (i32.add (local.get 3) (i32.const 1)))
+                        (br_if 0 (i32.lt_u (local.get 3) (local.get 1))))))"#,
+        );
+        let (wasm, host) = (wasm.unwrap(), plugin_host::Host::new().unwrap());
+        let switches = Switches::default();
+        switches.shared.set(1.0);
+        let (_player, mut desk) = desk(&switches);
+        let mut chains = Chains::default();
+        let mut hears = |chains: &mut Chains| {
+            let mut part = [0.5; 240];
+            (0..20).for_each(|_| {
+                part.fill(0.5);
+                desk.process(&mut part, chains, &switches);
+            });
+            part[239]
+        };
+        assert!((hears(&mut chains) - 0.5).abs() < 1e-4);
+        for (source, value, all) in [(1, 0.125, 0.625), (2, 0.0625, 0.6875), (0, 0.25, 0.4375)] {
+            chains[source].add(host.load(&wasm, RATE as f32).unwrap(), crate::Controls::new(&[value]));
+            let heard = hears(&mut chains);
+            assert!((heard - all).abs() < 1e-4, "{heard}, not {all}");
+        }
+    }
+
+    #[test]
     fn changes_dont_click() {
         let switches = Switches::default();
         let (_player, mut desk) = desk(&switches);
         settled(&mut desk, &switches, 0.8);
         switches.muted.store(true, Relaxed);
         let mut part = [0.8; 240];
-        desk.process(&mut part, &mut Chain::default(), &switches);
+        desk.process(&mut part, &mut Chains::default(), &switches);
         assert!(part[0] > 0.79 && part.windows(2).all(|w| (w[0] - w[1]).abs() < 0.01) && part[239].abs() < 1e-4);
     }
 
@@ -306,7 +363,7 @@ mod tests {
         switches.bleep.store(true, Relaxed);
         settled(&mut desk, &switches, 0.9);
         let mut part = [0.9; 480];
-        desk.process(&mut part, &mut Chain::default(), &switches);
+        desk.process(&mut part, &mut Chains::default(), &switches);
         let middle = part.iter().sum::<f32>() / 480.0;
         assert!(middle.abs() < 0.01 && (loudest(&part) - BEEP_VOLUME).abs() < 0.01, "nothing of the voice is left");
         switches.bleep.store(false, Relaxed);

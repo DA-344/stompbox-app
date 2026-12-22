@@ -14,10 +14,11 @@ use std::{
 };
 
 use cable::{Cable, Switched};
-use engine::{Chain, Controls, How, Live, Pick, Running, Sound, Switches};
+use engine::{Chain, Chains, Controls, How, Live, Pick, Running, Sound, Switches};
 use listen::Listening;
 use plugin_host::Host;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -26,7 +27,7 @@ use crate::{
     hotkeys::{self, Hotkeys, Wanted},
     overlay,
     plugins::Plugin,
-    settings::{BoardPedal, Settings},
+    settings::{BoardPedal, SOURCES, Settings, Source},
     sounds::Sounds,
     tray,
 };
@@ -76,7 +77,7 @@ pub struct Status {
     pub installing: bool,
     pub running: bool,
     pub error: Option<String>,
-    /// Ids of plugins that crashed.
+    /// Pedals that crashed, like "mic/robot".
     pub broken: Vec<String>,
     /// Whether it beeps instead of the voice.
     pub bleep: bool,
@@ -146,7 +147,7 @@ impl Voice {
                     visible,
                     board_edits,
                     host,
-                    controls: Vec::new(),
+                    controls: Default::default(),
                     switches: Arc::default(),
                     cable: None,
                     rate: 0,
@@ -186,6 +187,18 @@ impl Voice {
     }
 }
 
+/// What the window shows as blocks and cables, and can change without it.
+fn boards(settings: &Settings) -> Value {
+    let Settings { board, sounds_board, programs_board, loose, .. } = settings;
+    json!({ "board": board, "soundsBoard": sounds_board, "programsBoard": programs_board, "loose": loose })
+}
+
+/// The source in hotkeys like "random" and "random:sounds".
+fn source_after(name: &str, what: &str) -> Option<Source> {
+    let source = what.strip_prefix(name)?;
+    if source.is_empty() { Some(Source::Mic) } else { serde_json::from_value(source.strip_prefix(':')?.into()).ok() }
+}
+
 struct Worker {
     app: AppHandle,
     file: PathBuf,
@@ -200,8 +213,8 @@ struct Worker {
     visible: Arc<AtomicBool>,
     board_edits: Arc<AtomicU64>,
     host: Host,
-    /// One for each pedal on the board.
-    controls: Vec<Arc<Controls>>,
+    /// One for each pedal on the boards.
+    controls: [Vec<Arc<Controls>>; engine::SOURCES],
     switches: Arc<Switches>,
     cable: Option<Cable>,
     rate: u32,
@@ -213,7 +226,7 @@ struct Worker {
     looked: Instant,
     unsaved: Option<Instant>,
     /// The voices from before a key was held, by what it does.
-    held: HashMap<String, Vec<BoardPedal>>,
+    held: HashMap<String, Settings>,
 }
 
 impl Worker {
@@ -230,7 +243,7 @@ impl Worker {
         let mut frame = Instant::now();
         loop {
             match commands.recv_timeout(frame.saturating_duration_since(Instant::now())) {
-                Ok(Command::Change(change)) => drop(self.edit(change)),
+                Ok(Command::Change(change)) => self.edit(change),
                 Ok(Command::Hotkey(what, down)) => self.hotkey(&what, down),
                 Ok(Command::Bleep(on)) => self.bleep(on),
                 Ok(Command::Plugins { plugins, sounds, board, edits }) => {
@@ -274,18 +287,16 @@ impl Worker {
         self.save();
     }
 
-    /// Something the user changed here. Says whether that was the board.
-    fn edit(&mut self, change: impl FnOnce(&mut Settings)) -> bool {
+    /// Something the user changed here.
+    fn edit(&mut self, change: impl FnOnce(&mut Settings)) {
         let mut new = self.settings.clone();
         change(&mut new);
         let board = self.settings.board.clone();
         self.change(new, false);
-        let changed = self.settings.board != board;
-        if changed {
+        if self.settings.board != board {
             self.board_edits.fetch_add(1, Relaxed);
             self.app.state::<Account>().send(Request::BoardChanged);
         }
-        changed
     }
 
     fn set_hotkeys(&self) {
@@ -303,23 +314,27 @@ impl Worker {
                 self.shared = None;
                 return self.set_switches();
             }
-            ("clean", true) => return self.choose(Settings::clear),
-            ("random", true) => {
+            // Only for the microphone, or for "clean:sounds" and the like.
+            (_, true) if let Some(source) = source_after("clean", what) => return self.choose(|settings| settings.clear(source)),
+            (_, true) if let Some(source) = source_after("random", what) => {
                 let number = getrandom::u32().unwrap_or_default();
-                return self.choose(|settings| _ = settings.random(number));
+                return self.choose(|settings| _ = settings.random(source, number));
             }
             // Choosing a voice can take others away, so toggling it again isn't enough to go back.
             (_, true) if what.starts_with("hold:pedal:") => {
-                self.held.insert(what.to_owned(), self.settings.board.clone());
+                self.held.insert(what.to_owned(), self.settings.clone());
                 &what["hold:".len()..]
             }
             (_, false) if let Some(before) = self.held.remove(what) => {
                 return self.choose(|settings| {
-                    for pedal in &mut settings.board {
-                        if let Some(old) = before.iter().find(|old| old.id == pedal.id) {
-                            (pedal.on, pedal.on_board) = (old.on, old.on_board);
+                    for source in SOURCES {
+                        for pedal in settings.board_mut(source) {
+                            if let Some(old) = before.board_of(source).iter().find(|old| old.id == pedal.id) {
+                                (pedal.on, pedal.on_board) = (old.on, old.on_board);
+                            }
                         }
                     }
+                    settings.loose = before.loose;
                 });
             }
             // Changes it back when the key goes up. So someone who's muted can talk while they hold it.
@@ -332,8 +347,15 @@ impl Worker {
 
     /// The window doesn't expect the board to change by itself.
     fn choose(&mut self, change: impl FnOnce(&mut Settings)) {
-        if self.edit(change) {
-            let _ = self.app.emit("board", &self.settings.board);
+        let before = boards(&self.settings);
+        self.edit(change);
+        self.tell_boards(&before);
+    }
+
+    fn tell_boards(&self, before: &Value) {
+        let now = boards(&self.settings);
+        if now != *before {
+            let _ = self.app.emit("boards", now);
         }
     }
 
@@ -357,6 +379,9 @@ impl Worker {
         switches.out.set(part(settings.volumes.out));
         switches.gate.set(settings.gate_level());
         switches.clean.set(part(settings.clean));
+        for source in SOURCES {
+            switches.cut[source as usize].store(settings.cut.contains(&source), Relaxed);
+        }
         let how = self.shared.as_ref().map(|(sharing, _)| sharing.how).filter(|how| !how.paused);
         switches.shared.set(how.map_or(0.0, |how| part(how.volume.min(100))));
         switches.shared_alone.store(how.is_some_and(|how| how.mute_voice), Relaxed);
@@ -436,10 +461,13 @@ impl Worker {
         }
         let live = Live::new(Pick::Id(&mic), Pick::Id(&cable.speaker))?;
         self.rate = live.sample_rate();
-        let chain = self.chain()?;
+        let mut chains = Chains::default();
+        for source in SOURCES {
+            chains[source as usize] = self.chain(source)?;
+        }
         let headphones = self.settings.headphones.as_deref().map_or(Pick::Default, Pick::Id);
         let ears = (self.settings.monitor || self.sounds).then_some(headphones);
-        self.running = Some(live.start(chain, self.switches.clone(), ears)?);
+        self.running = Some(live.start(chains, self.switches.clone(), ears)?);
         Ok(())
     }
 
@@ -456,21 +484,23 @@ impl Worker {
     }
 
     /// The pedals on the board, freshly loaded.
-    fn chain(&mut self) -> Result<Chain> {
+    fn chain(&mut self, source: Source) -> Result<Chain> {
         let mut chain = Chain::default();
-        self.controls.clear();
-        for item in self.settings.chain() {
+        let all = &mut self.controls[source as usize];
+        all.clear();
+        for item in self.settings.chain(source) {
             let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id).ok_or("a plugin is missing")?;
             let controls = Controls::new(&item.knob_values(&plugin.manifest));
             controls.set_on(item.on);
             chain.add(self.host.load(&plugin.code, self.rate as f32)?, controls.clone());
-            self.controls.push(controls);
+            all.push(controls);
         }
         Ok(chain)
     }
 
     fn turn_knobs(&self) {
-        for (item, controls) in self.settings.chain().zip(&self.controls) {
+        let all = SOURCES.into_iter().flat_map(|source| self.settings.chain(source).zip(&self.controls[source as usize]));
+        for (item, controls) in all {
             controls.set_on(item.on);
             let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id);
             for (i, value) in plugin.map(|p| item.knob_values(&p.manifest)).into_iter().flatten().enumerate() {
@@ -487,7 +517,7 @@ impl Worker {
         if self.board_edits.load(Relaxed) == edits {
             new.board = board;
         }
-        let old = self.settings.board.clone();
+        let (old, before) = (self.settings.board.clone(), boards(&self.settings));
         // A new one waits until it's chosen, or it would come on top of the voice they have.
         let is_new = |id: &str| !old.is_empty() && !old.iter().any(|p| p.id == id);
         let mut waiting = false;
@@ -495,9 +525,7 @@ impl Worker {
             (pedal.on, pedal.on_board, waiting) = (false, false, true);
         }
         self.change(new, updated);
-        if self.settings.board != old {
-            let _ = self.app.emit("board", &self.settings.board);
-        }
+        self.tell_boards(&before);
         if waiting {
             self.board_edits.fetch_add(1, Relaxed);
             self.app.state::<Account>().send(Request::BoardChanged);
@@ -514,21 +542,30 @@ impl Worker {
         self.unsaved = Some(Instant::now());
         self.set_switches();
 
-        let same_pedals = !reload && old.chain().map(|p| &p.id).eq(self.settings.chain().map(|p| &p.id));
-        // Switching a crashed one on again gives it another chance.
-        let again = same_pedals
-            && old.chain().zip(self.settings.chain()).zip(&self.controls).any(|((old, new), c)| !old.on && new.on && c.broken());
+        // Those of a source that has the same ones go on as they are.
+        let different = |source: &Source| {
+            let (before, now) = (old.chain(*source), self.settings.chain(*source));
+            let same = !reload && before.map(|p| &p.id).eq(now.map(|p| &p.id));
+            // Switching a crashed one on again gives it another chance.
+            let mut both = old.chain(*source).zip(self.settings.chain(*source)).zip(&self.controls[*source as usize]);
+            !same || both.any(|((old, new), c)| !old.on && new.on && c.broken())
+        };
+        let different: Vec<_> = SOURCES.into_iter().filter(different).collect();
         if old.mic != self.settings.mic || old.headphones != self.settings.headphones || (old.monitor != self.settings.monitor && !self.sounds) {
             self.start();
-        } else if same_pedals && !again {
-            self.turn_knobs();
         } else if self.running.is_some() {
-            let replaced = self.chain().map(|chain| self.running.as_mut().is_some_and(|r| r.replace(chain).is_ok()));
-            match replaced {
-                Ok(true) => {}
-                Ok(false) => self.start(),
-                Err(problem) => self.status.error = Some(problem.to_string()),
+            for source in different {
+                let replaced = self.chain(source).map(|chain| self.running.as_mut().is_some_and(|r| r.replace(source as usize, chain).is_ok()));
+                match replaced {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        self.start();
+                        break;
+                    }
+                    Err(problem) => self.status.error = Some(problem.to_string()),
+                }
             }
+            self.turn_knobs();
         }
         if old.hotkeys != self.settings.hotkeys {
             self.set_hotkeys();
@@ -609,8 +646,11 @@ impl Worker {
     fn tell(&mut self) {
         self.status.installed = self.cable.is_some();
         self.status.running = self.running.is_some();
-        let broken = self.settings.chain().zip(&self.controls).filter(|(_, c)| c.broken());
-        self.status.broken = broken.map(|(p, _)| p.id.clone()).collect();
+        let broken = |source: Source| {
+            let all = self.settings.chain(source).zip(&self.controls[source as usize]);
+            all.filter(|(_, c)| c.broken()).map(move |(p, _)| source.key(&p.id))
+        };
+        self.status.broken = SOURCES.into_iter().flat_map(broken).collect();
 
         let mut now = self.now.lock().unwrap();
         if now.status != self.status {

@@ -22,7 +22,7 @@ function line(name, className, text) {
 function render() {
   const { settings, account, status, sharing } = now;
   const name = (id) => account.here.find((p) => p.manifest.id === id)?.manifest.name;
-  const voices = settings.effects ? settings.board.filter((p) => p.on && p.onBoard).map((p) => name(p.id)).filter(Boolean) : [];
+  const voices = settings.effects ? settings.board.filter((p) => p.on && p.onBoard && !settings.loose.includes(`mic/${p.id}`)).map((p) => name(p.id)).filter(Boolean) : [];
   const [icon, className] = status.bleep ? ["bleep", "bleep"] : settings.muted ? ["micOff", "off"] : ["mic", ""];
   document.body.className = settings.corner.replace(/[A-Z]/, " $&").toLowerCase();
   document.body.replaceChildren(

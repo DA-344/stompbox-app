@@ -60,7 +60,7 @@ pub struct Site {
     pub language: String,
 }
 
-fn agent(longest: Duration) -> Agent {
+pub fn agent(longest: Duration) -> Agent {
     let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
     let config = Agent::config_builder()
         .tls_config(tls)

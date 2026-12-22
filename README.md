@@ -57,6 +57,10 @@ another LOCALAPPDATA too, or they put back the default microphone while the real
 `crates/engine/src/desk.rs`. `overlay.html` is a second window, over the user's game, that only opens when they want it. The look comes from the website's `globals.css`. Texts are in English in the
 code and translated in `ui/locales`: a test fails if one is missing.
 
+The microphone, the sounds and other programs each go through their own pedals (`Chains` in `crates/engine`). On the board,
+`ui/lanes.js` decides what's connected to what, and `ui/graph.js` draws it and handles dragging. Sounds from the internet
+come from myinstants.com, which has no API: when `src/online.rs` stops finding any, their pages have changed.
+
 ## The account
 
 The app needs a login. It opens the website in the browser, the user logs in with Discord there, and the website sends a

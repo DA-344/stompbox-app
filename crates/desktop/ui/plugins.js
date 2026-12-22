@@ -91,6 +91,8 @@ export function pluginHost(box, openPage) {
     "share.start": (plugin, id, how) => (may(plugin, "share"), invoke("share", { id, how })),
     "share.change": (plugin, how) => (may(plugin, "share"), invoke("change_sharing", { how })),
     "share.stop": (plugin) => (may(plugin, "share"), invoke("stop_sharing")),
+    "online.find": (plugin, text, page) => (may(plugin, "network"), invoke("find_sounds", { text: String(text), page, language })),
+    "online.get": (plugin, file) => (may(plugin, "network"), invoke("online_sound", { file })),
     "hotkeys.set": (plugin, wanted) => (may(plugin, "hotkeys"), invoke("set_hotkeys", { plugin, wanted: wanted.map(({ id, keys }) => ({ id, keys })) })),
   };
 

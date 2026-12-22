@@ -107,6 +107,16 @@
       change: ({ volume, paused, muteVoice }) => ask("share.change", { volume, paused, muteVoice }),
       stop: () => ask("share.stop"),
     },
+    /**
+     * Sounds that people share on myinstants.com, to add with `sounds.add`. Needs the "network" permission, and Stompbox
+     * 0.8. Both fail with "offline" when it can't be reached.
+     */
+    online: {
+      /** Some of them: { file, name }. What's popular where the user lives, without a text. `page` goes from 1. */
+      find: (text = "", page = 1) => ask("online.find", text, page),
+      /** The sound, as an ArrayBuffer. */
+      get: (file) => ask("online.get", file),
+    },
     /** All your hotkeys at once: [{ id, keys: "Ctrl+1" }]. They arrive with "hotkey". Needs the "hotkeys" permission. */
     hotkeys: { set: (all) => ask("hotkeys.set", all) },
     /** A hotkey from a keydown event, like "Ctrl+Shift+1", or null while only Ctrl, Alt or Shift are down. */

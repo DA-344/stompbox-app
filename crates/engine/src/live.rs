@@ -14,7 +14,7 @@ use cpal::{
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 
 use crate::{
-    Chain, Level, Switches,
+    Chain, Chains, Level, Switches,
     desk::Desk,
     shared::{self, Sharer},
     sounds::{self, Player},
@@ -104,7 +104,7 @@ impl Live {
 
     /// Plays the microphone through the pedals until the result is dropped. `ears` is where the user hears sounds, and
     /// their own voice if they switch that on.
-    pub fn start(self, mut chain: Chain, switches: Arc<Switches>, ears: Option<Pick>) -> Result<Running> {
+    pub fn start(self, mut chains: Chains, switches: Arc<Switches>, ears: Option<Pick>) -> Result<Running> {
         let rate = self.sample_rate() as usize;
         let lost = Arc::new(AtomicBool::new(false));
         let failed = || {
@@ -130,7 +130,7 @@ impl Live {
         let (sharer, shared) = shared::shared(SHARED_RATE, rate as u32);
         let mut desk = Desk::new(rate as u32, mixer, shared, &switches, most);
 
-        let (new_chains, mut incoming) = RingBuffer::<Chain>::new(CHAINS);
+        let (new_chains, mut incoming) = RingBuffer::<(usize, Chain)>::new(CHAINS);
         let (mut outgoing, old_chains) = RingBuffer::new(CHAINS);
         let (mut measured, levels) = RingBuffer::new(LEVELS_PER_SECOND * 2);
 
@@ -140,15 +140,15 @@ impl Live {
             self.mic_config,
             move |data: &[f32], _: &_| {
                 // The old one goes back to be freed elsewhere. Without room for it, the new one waits.
-                if !outgoing.is_full()
-                    && let Ok(new) = incoming.pop()
+                while !outgoing.is_full()
+                    && let Ok((source, new)) = incoming.pop()
                 {
-                    let _ = outgoing.push(mem::replace(&mut chain, new));
+                    let _ = outgoing.push(mem::replace(&mut chains[source], new));
                 }
                 for part in data.chunks(most * mic_channels) {
                     mono.clear();
                     mono.extend(part.chunks(mic_channels).map(|frame| frame.iter().sum::<f32>() / mic_channels as f32));
-                    let (level, own) = desk.process(&mut mono, &mut chain, &switches);
+                    let (level, own) = desk.process(&mut mono, &mut chains, &switches);
                     // When an output has stopped listening there's no room. Those samples are dropped.
                     if let Some(ears) = &mut ears_ready {
                         own.iter().for_each(|sample| _ = ears.push(*sample));
@@ -184,12 +184,12 @@ pub const LEVELS_PER_SECOND: usize = 200;
 /// How many samples a second a [`Sharer`] gets.
 pub const SHARED_RATE: u32 = 48_000;
 /// How many changes of pedals can be waiting.
-const CHAINS: usize = 4;
+const CHAINS: usize = 12;
 
 /// A voice on its way. Stops when dropped.
 pub struct Running {
     _streams: (Stream, Stream, Option<Stream>),
-    new_chains: Producer<Chain>,
+    new_chains: Producer<(usize, Chain)>,
     old_chains: Consumer<Chain>,
     levels: Consumer<Level>,
     /// Whether the user hears anything. Not when their headphones are gone.
@@ -200,10 +200,10 @@ pub struct Running {
 }
 
 impl Running {
-    /// Changes the pedals without a gap in the sound. Gives them back if the last changes haven't been picked up yet.
-    pub fn replace(&mut self, chain: Chain) -> std::result::Result<(), Chain> {
+    /// Changes the pedals of one of the sources in [`Chains`] without a gap in the sound. Gives them back if the last changes haven't been picked up yet.
+    pub fn replace(&mut self, source: usize, chain: Chain) -> std::result::Result<(), Chain> {
         while self.old_chains.pop().is_ok() {}
-        self.new_chains.push(chain).map_err(|PushError::Full(chain)| chain)
+        self.new_chains.push((source, chain)).map_err(|PushError::Full((_, chain))| chain)
     }
 
     /// Everything measured since the last call. Keeps about two seconds.

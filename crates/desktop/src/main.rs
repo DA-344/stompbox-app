@@ -4,6 +4,7 @@ mod account;
 mod details;
 mod hotkeys;
 mod key;
+mod online;
 mod overlay;
 mod pages;
 mod plugins;
@@ -50,7 +51,7 @@ fn main() {
         // Has to be the first plugin.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BY_WINDOWS])))
-        .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate, sounds, add_sound,
+        .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate, sounds, add_sound, find_sounds, online_sound,
             change_sound, remove_sound, read_sound, uploaded_sound, play_sound, pause_sound, stop_sound, bleep, outputs, set_hotkeys, typing, plugin_data, save_plugin_data,
             windows, window_preview, window_icon, share, change_sharing, stop_sharing, install_update, cancel_update, details])
         .manage(Served::default())
@@ -232,6 +233,18 @@ fn add_sound(app: AppHandle, sounds: State<Sounds>, request: tauri::ipc::Request
     Ok(sound)
 }
 
+/// On the internet. What's popular, if there's no text.
+#[tauri::command(async)]
+fn find_sounds(text: &str, page: u32, language: &str) -> Answer<Vec<online::Found>> {
+    told(online::find(text, page, language))
+}
+
+/// The file of one that was found.
+#[tauri::command(async)]
+fn online_sound(file: &str) -> Answer<tauri::ipc::Response> {
+    told(online::get(file)).map(tauri::ipc::Response::new)
+}
+
 /// Undoes JavaScript's `encodeURIComponent`.
 fn percent_decode(text: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(text.len());
@@ -402,7 +415,7 @@ mod tests {
 
     #[test]
     fn every_text_is_translated() {
-        let code = include_str!("../ui/main.js");
+        let code = concat!(include_str!("../ui/main.js"), include_str!("../ui/graph.js"));
         let parts = code.split("t(\"").skip(1).zip(code.split("t(\"")).filter(|(_, before)| !before.ends_with(|c: char| c.is_alphanumeric()));
         let used: Vec<_> = parts.map(|(text, _)| text.split_once('"').unwrap().0).collect();
         assert!(used.contains(&"Settings"));

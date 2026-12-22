@@ -39,6 +39,11 @@ impl Controls {
     }
 }
 
+/// Where sound comes from: the microphone, the user's sounds, and other programs.
+pub const SOURCES: usize = 3;
+/// The pedals of each source.
+pub type Chains = [Chain; SOURCES];
+
 /// Pedals in the order the voice goes through them.
 #[derive(Default)]
 pub struct Chain(Vec<(Pedal, Arc<Controls>)>);

@@ -5,7 +5,7 @@ use std::env;
 
 use windows_registry::LOCAL_MACHINE;
 
-use crate::{account::Shown, updates, voice::Now};
+use crate::{account::Shown, settings::SOURCES, updates, voice::Now};
 
 pub fn text(app: &updates::Shown, now: &Now, account: &Shown) -> String {
     let kind = match env::current_exe() {
@@ -33,9 +33,12 @@ pub fn text(app: &updates::Shown, now: &Now, account: &Shown) -> String {
             "Volumes mic {}, voice {}, sounds {}, headphones {}, out {}, noise gate {}, noise reduction {}",
             volumes.mic, volumes.voice, volumes.sounds, volumes.headphones, volumes.out, settings.gate, settings.clean
         ),
-        format!("Board {}", list(settings.chain().map(|p| format!("{} {}", p.id, yes(p.on))).collect())),
         format!("Plugins {}", list(account.here.iter().map(|p| format!("{} {}", p.id(), p.number())).collect())),
     ];
+    for source in SOURCES {
+        let pedals = list(settings.chain(source).map(|p| format!("{} {}", p.id, yes(p.on))).collect());
+        lines.push(format!("{source:?} board {pedals}{}", if settings.cut.contains(&source) { ", cut" } else { "" }));
+    }
     if let Some(newest) = &app.newest {
         lines.push(format!("Newest version {newest}{}", if app.failed { ", which didn't install" } else { "" }));
     }
