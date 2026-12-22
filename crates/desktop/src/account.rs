@@ -130,6 +130,7 @@ impl Account {
             now: shown.lock().unwrap().clone(),
             shown: shown.clone(),
             unsent: unsent.then(Instant::now),
+            sent: 0,
             next: Instant::now(),
             agreed: HashSet::new(),
         };
@@ -155,6 +156,8 @@ struct Worker {
     shown: Arc<Mutex<Shown>>,
     /// Since when the board has changes to send.
     unsent: Option<Instant>,
+    /// `board_edits` when the website last had the same board. Hearing about an edit can take longer than the next sync.
+    sent: u64,
     /// When to ask the website again.
     next: Instant,
     /// Plugins the user has said yes to, until they're here.
@@ -226,6 +229,7 @@ impl Worker {
                 }
                 self.site.key = key;
                 self.unsent = None;
+                self.sent = self.app.state::<Voice>().board_edits.load(Relaxed);
                 let done = self.sync();
                 self.report(done, true);
                 show_window(&self.app);
@@ -251,10 +255,11 @@ impl Worker {
         let voice = self.app.state::<Voice>();
         // Changes made from here on aren't in what's sent now, so they mustn't be replaced by the answer.
         let edits = voice.board_edits.load(Relaxed);
-        if self.unsent.is_some() {
+        if self.unsent.is_some() || edits != self.sent {
             let board: Vec<_> = voice.now().settings.board.iter().map(|p| json!({ "id": p.id, "enabled": p.on, "onBoard": p.on_board, "settings": p.knobs })).collect();
             self.site.save(json!({ "board": board }))?;
             self.unsent = None;
+            self.sent = edits;
         }
         let everything = self.site.everything()?;
 

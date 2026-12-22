@@ -1,6 +1,6 @@
 //! Runs plugin code in a sandbox: it can only touch its own memory, and gets stopped if it hangs.
 
-use std::{fmt, thread, time::Duration};
+use std::{collections::HashMap, fmt, sync::Mutex, thread, time::Duration};
 
 use plugin_sdk::{MAX_BLOCK, MAX_KNOBS};
 use wasmtime::{Config, Engine, Instance, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc};
@@ -25,7 +25,11 @@ fn because(what: &str, error: impl fmt::Display) -> Error {
 }
 
 /// Compiles plugins. Make one and keep it as long as its plugins run.
-pub struct Host(Engine);
+pub struct Host {
+    engine: Engine,
+    /// Compiling takes a while, and people go back and forth between voices.
+    compiled: Mutex<HashMap<Vec<u8>, Module>>,
+}
 
 impl Host {
     pub fn new() -> Result<Self, Error> {
@@ -39,13 +43,13 @@ impl Host {
                 thread::sleep(TICK);
             }
         });
-        Ok(Self(engine))
+        Ok(Self { engine, compiled: Mutex::default() })
     }
 
     pub fn load(&self, wasm: &[u8], sample_rate: f32) -> Result<Pedal, Error> {
-        let module = Module::new(&self.0, wasm).map_err(|e| because("this isn't a plugin", e))?;
+        let module = self.compile(wasm)?;
         let limits = StoreLimitsBuilder::new().memory_size(MAX_MEMORY).build();
-        let mut store = Store::new(&self.0, limits);
+        let mut store = Store::new(&self.engine, limits);
         store.limiter(|limits| limits);
         store.set_epoch_deadline(MAX_TICKS);
         // No imports: an effect gets samples and knobs, and nothing else from the PC.
@@ -56,6 +60,20 @@ impl Host {
         let memory = instance.get_memory(&mut store, "memory").ok_or_else(|| Error("the plugin has no memory".into()))?;
         let address = new.call(&mut store, sample_rate).map_err(|e| because("the plugin can't start", e))?;
         Ok(Pedal { store, memory, process, address })
+    }
+
+    fn compile(&self, wasm: &[u8]) -> Result<Module, Error> {
+        let mut compiled = self.compiled.lock().unwrap();
+        if let Some(module) = compiled.get(wasm) {
+            return Ok(module.clone());
+        }
+        let module = Module::new(&self.engine, wasm).map_err(|e| because("this isn't a plugin", e))?;
+        // Old versions of plugins that were updated meanwhile.
+        if compiled.len() >= 64 {
+            compiled.clear();
+        }
+        compiled.insert(wasm.to_vec(), module.clone());
+        Ok(module)
     }
 }
 

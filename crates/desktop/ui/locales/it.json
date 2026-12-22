@@ -91,7 +91,6 @@
   "Copied": "Copiato",
   "Add hotkey": "Aggiungi scorciatoia",
   "Hotkey for {name}": "Scorciatoia di {name}",
-  "Off the board": "Fuori dalla pedaliera",
   "Voices": "Voci",
   "Nothing found.": "Non è stato trovato nulla.",
   "Search plugins": "Cerca plugin",
@@ -149,8 +148,14 @@
   "Switch on and off": "Attiva e disattiva",
   "Only while you hold it": "Solo mentre lo tieni premuto",
   "If it's on, it's off meanwhile.": "Se è attiva, nel frattempo si disattiva.",
-  "The hotkeys work while it's on your board.": "Le scorciatoie funzionano quando è sulla tua pedaliera.",
   "Reset the knobs": "Reimposta le manopole",
   "Done": "Fatto",
-  "Settings of {name}": "Impostazioni di {name}"
+  "Settings of {name}": "Impostazioni di {name}",
+  "My voice": "La mia voce",
+  "Nothing changes your voice.": "Niente cambia la tua voce.",
+  "Random": "Casuale",
+  "Any of your voices.": "Una qualsiasi delle tue voci.",
+  "One at a time": "Una alla volta",
+  "Choosing a voice takes off the one you had. Without it, they add up.": "Scegliendo una voce si toglie quella di prima. Altrimenti si sommano.",
+  "Install all of them ({n})": "Installa tutte ({n})"
 }

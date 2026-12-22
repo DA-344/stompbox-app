@@ -91,7 +91,6 @@
   "Copied": "Copiat",
   "Add hotkey": "Afegeix drecera",
   "Hotkey for {name}": "Drecera de {name}",
-  "Off the board": "Fora de la pedalera",
   "Voices": "Veus",
   "Nothing found.": "No s'ha trobat res.",
   "Search plugins": "Cerca plugins",
@@ -149,8 +148,14 @@
   "Switch on and off": "Activar i desactivar",
   "Only while you hold it": "Només mentre ho mantens premut",
   "If it's on, it's off meanwhile.": "Si està activada, es desactiva mentrestant.",
-  "The hotkeys work while it's on your board.": "Les dreceres funcionen mentre és a la teva pedalera.",
   "Reset the knobs": "Restablir els controls",
   "Done": "Fet",
-  "Settings of {name}": "Configuració de {name}"
+  "Settings of {name}": "Configuració de {name}",
+  "My voice": "La meva veu",
+  "Nothing changes your voice.": "Res no canvia la teva veu.",
+  "Random": "Aleatòria",
+  "Any of your voices.": "Qualsevol de les teves veus.",
+  "One at a time": "D'una en una",
+  "Choosing a voice takes off the one you had. Without it, they add up.": "En triar una veu es treu la que tenies. Si ho desactives, se sumen.",
+  "Install all of them ({n})": "Instal·la-les totes ({n})"
 }

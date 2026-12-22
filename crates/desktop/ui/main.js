@@ -71,8 +71,8 @@ function set(change) {
   render();
 }
 
-// Whole numbers for wide ranges, tenths for narrow ones.
-const stepOf = (c) => (c.max - c.min > 20 ? 1 : 0.1);
+// Whole numbers for wide ranges and things that are counted, tenths for the rest.
+const stepOf = (c) => (c.max - c.min > 20 || !c.unit ? 1 : 0.1);
 
 function knob(c, item) {
   const span = c.max - c.min;
@@ -125,7 +125,6 @@ function voiceSettings(id) {
   const content = () => el("div", { className: "settings" },
     hotkey(`pedal:${id}`, t("Switch on and off")),
     hotkey(`hold:pedal:${id}`, t("Only while you hold it"), t("If it's on, it's off meanwhile.")),
-    !item()?.onBoard && el("p", {}, t("The hotkeys work while it's on your board.")),
     el("div", {}, el("button", { className: "button small plain", onclick: () => { item().knobs = {}; set({}); } }, t("Reset the knobs"))));
   popup("voice", name, [content()], [t("Done")]);
   drawAgain = () => dialog.querySelector(".settings")?.replaceWith(content());
@@ -172,20 +171,54 @@ function pedal(item, i) {
 const canvas = el("canvas", { "aria-hidden": true });
 const pushLevels = drawScope(canvas);
 
+const isOn = (item) => item.onBoard && item.on;
+/** Puts a voice on, or takes it off if it was. The same as `Settings::choose` in the app. */
+function chooseVoice(id, alone = settings.oneVoice) {
+  const was = isOn(settings.board.find((item) => item.id === id));
+  for (const item of settings.board) {
+    if (item.id === id) Object.assign(item, { on: !was, onBoard: true });
+    else if (alone) Object.assign(item, { on: false, onBoard: false });
+  }
+  set({});
+}
+/** One that's being installed to be used at once. */
+let wanted = null;
+function chooseWanted() {
+  const item = settings.board.find(({ id }) => id === wanted);
+  if (!item || !pluginOf(wanted)) return;
+  wanted = null;
+  if (!isOn(item)) chooseVoice(item.id);
+}
+
+/** Next to the voices: the user's own, and any of them. */
+function ownVoice() {
+  const on = !settings.board.some(isOn);
+  return el("li", {},
+    el("button", { className: `disc own ${on ? "on" : ""}`, title: t("Nothing changes your voice."), "aria-label": t("My voice"), "aria-pressed": on, onclick: () => {
+      settings.board.forEach((item) => (item.on = false));
+      set({});
+    } }, icon("mic")),
+    el("b", {}, t("My voice")), hotkeyField("clean", t("Add hotkey"), t("Hotkey for {name}", { name: t("My voice") })));
+}
+function randomVoice() {
+  const others = settings.board.filter((item) => !isOn(item) && pluginOf(item.id));
+  return el("li", {},
+    el("button", { className: "disc own", title: t("Any of your voices."), "aria-label": t("Random"), disabled: !others.length, onclick: () => chooseVoice(others[Math.floor(Math.random() * others.length)].id, true) }, icon("dice")),
+    el("b", {}, t("Random")), hotkeyField("random", t("Add hotkey"), t("Hotkey for {name}", { name: t("Random") })));
+}
+
 /** Every voice there is, as something to click on. */
 function voice({ manifest: p, ...it }) {
   const { id, name } = p;
   const item = settings.board.find((other) => other.id === id);
-  const on = !!item?.onBoard && item.on;
+  const on = !!item && isOn(item);
   const click = () => {
-    if (!item) return ask("install", id);
-    // One off the board goes on it, already switched on.
-    item.on = !on;
-    item.onBoard = true;
-    set({});
+    if (item) return chooseVoice(id);
+    wanted = id;
+    ask("install", id);
   };
-  const below = item?.onBoard ? hotkeyField(`pedal:${id}`, t("Add hotkey"), t("Hotkey for {name}", { name }))
-    : el("small", {}, account.busy === id ? t("Downloading...") : item ? t("Off the board") : exists(it) ? t("Install") : t("Coming soon"));
+  const below = item ? hotkeyField(`pedal:${id}`, t("Add hotkey"), t("Hotkey for {name}", { name }))
+    : el("small", {}, account.busy === id ? t("Downloading...") : exists(it) ? t("Install") : t("Coming soon"));
   return el("li", {},
     el("button", {
       className: `disc ${p.color} ${on ? "on" : ""}`, title: p.summary, disabled: !item && (!exists(it) || account.busy !== null || account.waiting.includes(id)), onclick: click,
@@ -196,6 +229,7 @@ function voice({ manifest: p, ...it }) {
 
 function boardPage() {
   const voices = account.plugins.filter((p) => p.manifest.pedal);
+  const missing = voices.filter((p) => exists(p) && !pluginOf(p.manifest.id) && !account.waiting.includes(p.manifest.id));
   const rank = (p) => (pluginOf(p.manifest.id) ? 0 : exists(p) ? 1 : 2);
   const chain = el("ol", { className: `chain stage live ${settings.effects ? "" : "bypassed"}` },
     el("li", { className: "jack" }, t("Mic")),
@@ -208,8 +242,11 @@ function boardPage() {
       : setup(),
     ...problems(),
     voices.length > 0 && el("section", { className: "voices" },
-      el("h2", {}, t("Voices")),
-      el("ul", { className: settings.effects ? "" : "bypassed" }, ...voices.sort((a, b) => rank(a) - rank(b)).map(voice))),
+      el("div", { className: "row" }, el("h2", {}, t("Voices")),
+        missing.length > 1 && el("button", { className: "button small plain", disabled: account.busy !== null, onclick: () => missing.forEach((p) => ask("install", p.manifest.id)) }, t("Install all of them ({n})", { n: missing.length })),
+        el("label", { className: "only", title: t("Choosing a voice takes off the one you had. Without it, they add up.") },
+          el("input", { type: "checkbox", checked: settings.oneVoice, onchange: (e) => set({ oneVoice: e.target.checked }) }), t("One at a time"))),
+      el("ul", { className: settings.effects ? "" : "bypassed" }, ownVoice(), randomVoice(), ...voices.sort((a, b) => rank(a) - rank(b)).map(voice))),
     el("section", { className: "plugins" },
       el("h2", {}, t("My board")),
       chain,
@@ -699,6 +736,7 @@ await listen("status", ({ payload }) => {
 });
 await listen("account", ({ payload }) => {
   account = payload;
+  chooseWanted();
   render();
 });
 await listen("app-update", ({ payload }) => {
@@ -710,6 +748,7 @@ await listen("app-update", ({ payload }) => {
 // The board from the account, for example after changing it on the website.
 await listen("board", ({ payload }) => {
   settings.board = payload;
+  chooseWanted();
   render();
 });
 await listen("settings", ({ payload }) => {

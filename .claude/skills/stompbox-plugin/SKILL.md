@@ -67,7 +67,8 @@ Nothing outside the plugin's folder can change. There are no build scripts.
 - `name` up to 24 characters, `summary` up to 90, `description` up to 2000, `author` is the person's name.
 - `version`: raise it with every change to a merged plugin. Major when something that used it would break.
 - `color`: tangerine, mint, bubblegum, sun, sky or lilac.
-- `pedal`: `null` if it isn't a voice effect. Up to 4 controls. `label` up to 12 characters, `unit` up to 4.
+- `pedal`: `null` if it isn't a voice effect. Up to 4 controls. `label` up to 12 characters, `unit` up to 4. Without a unit,
+  or with a range over 20, it turns in whole numbers.
 - `requires`: `[{ "id": "soundboard", "version": "1.0.0" }]`, meaning that version or later within the same major one.
   They get installed first. A plugin can't need itself, and plugins can't need each other in a loop.
 - `permissions`: `files` (the user's sounds), `hotkeys`, `share` (see the open windows and share their sound),
@@ -115,6 +116,11 @@ plugin_sdk::export_effect!(Louder);
 - Keep phase, filters and delay lines in the struct, so the sound continues across calls. Otherwise it clicks.
 - Use the sample rate you're given. It's often 48000 or 44100.
 - `process` runs live: no allocating, printing or waiting. Create buffers in `new`.
+- `plugin_sdk::voice` has parts to build with, so nobody writes them again: `Shifter` changes the pitch and the size of the
+  throat separately and tells the pitch of the voice (`heard()`), `Vocoder` makes a buzz or noise speak, `Room` is a reverb,
+  and there are `Delay`, `Filter`, `Follower` (how loud it is), `Smooth`, `Turn` (sine and saw) and `Noise`. Create them in
+  `new`. Read `crates/plugin-sdk/src/voice.rs` if you can. `body-swap`, `ghost`, `cave` and `echo` are short examples.
+- Whatever makes noise of its own has to be quiet while nobody speaks. A `Follower` says when they do.
 - Never return anything louder than what came in by accident, and keep feedback below 1.
 - It runs as WebAssembly with no files, network, clock or threads, and 64 MB of memory. Avoid other crates.
 
@@ -187,6 +193,8 @@ for `node --test`. They don't reach the user. See `plugins/sound-editor/pages/ed
 
 Pedals: put them in `src/lib.rs`. Cover at least: a neutral setting leaves the voice alone (if it has one), the effect does what
 its description says, small blocks sound the same as one big one, and extreme knobs stay finite and don't blow up.
+`plugin_sdk::testing::check::<MyEffect>(&[(min, max, default), ...])` does the last two, and also checks its loudness and
+that it's quiet in silence. There's also `vowel`, `play`, `pitch`, `around` and `loudness`, see `plugins/helium`.
 
     cargo test -p plugin-<id>
     rustup target add wasm32-unknown-unknown

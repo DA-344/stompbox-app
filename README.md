@@ -75,9 +75,9 @@ the website gets them. To try it all on one PC:
 
 A plugin is a folder in `plugins/` named after its id. It always has a `plugin.json`. Its code is a normal Rust project
 in the same folder (`Cargo.toml`, `src/lib.rs`), and its pages, shown inside the app, go in `pages/<page id>.html`.
-Voice effects implement `plugin_sdk::Effect` and call `export_effect!`, see `plugins/robot`. The rest of
-what they can do is in `.claude/skills/stompbox-plugin/SKILL.md`. `robot`, `soundboard`, `soundboard-pitch` and
-`sound-editor` work so far.
+Voice effects implement `plugin_sdk::Effect` and call `export_effect!`, see `plugins/robot`. `plugin_sdk::voice` has the
+parts they share, like changing the pitch. The rest of what plugins can do is in
+`.claude/skills/stompbox-plugin/SKILL.md`.
 
 Pages run in frames without access to the app, the PC or the internet. They ask with messages through `ui/stompbox.js`, and
 `ui/plugins.js` checks what each plugin may do. `src/pages.rs` serves their files. Sounds are kept as WAV files in the

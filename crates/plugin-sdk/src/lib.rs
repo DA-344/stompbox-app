@@ -1,5 +1,9 @@
 //! What plugin authors build with.
 
+#[doc(hidden)]
+pub mod testing;
+pub mod voice;
+
 /// A voice effect. The app makes one per pedal and feeds it the microphone, a small block at a time.
 pub trait Effect {
     fn new(sample_rate: f32) -> Self;

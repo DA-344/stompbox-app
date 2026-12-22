@@ -91,7 +91,6 @@
   "Copied": "Copiado",
   "Add hotkey": "Adicionar atalho",
   "Hotkey for {name}": "Atalho de {name}",
-  "Off the board": "Fora da pedaleira",
   "Voices": "Vozes",
   "Nothing found.": "Nada encontrado.",
   "Search plugins": "Buscar plugins",
@@ -149,8 +148,14 @@
   "Switch on and off": "Ligar e desligar",
   "Only while you hold it": "Só enquanto você segura",
   "If it's on, it's off meanwhile.": "Se estiver ligada, fica desligada enquanto isso.",
-  "The hotkeys work while it's on your board.": "Os atalhos funcionam enquanto ela está na sua pedaleira.",
   "Reset the knobs": "Redefinir os botões",
   "Done": "Pronto",
-  "Settings of {name}": "Configurações de {name}"
+  "Settings of {name}": "Configurações de {name}",
+  "My voice": "Minha voz",
+  "Nothing changes your voice.": "Nada muda sua voz.",
+  "Random": "Aleatória",
+  "Any of your voices.": "Qualquer uma das suas vozes.",
+  "One at a time": "Uma de cada vez",
+  "Choosing a voice takes off the one you had. Without it, they add up.": "Escolher uma voz tira a que você tinha. Sem isso, elas se somam.",
+  "Install all of them ({n})": "Instalar todas ({n})"
 }

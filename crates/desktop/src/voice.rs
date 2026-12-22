@@ -156,6 +156,7 @@ impl Voice {
                     retry: None,
                     looked: Instant::now(),
                     unsaved: None,
+                    held: HashMap::new(),
                 };
                 worker.run(&received);
             })
@@ -211,6 +212,8 @@ struct Worker {
     /// When it last looked for the headphones.
     looked: Instant,
     unsaved: Option<Instant>,
+    /// The voices from before a key was held, by what it does.
+    held: HashMap<String, Vec<BoardPedal>>,
 }
 
 impl Worker {
@@ -300,13 +303,36 @@ impl Worker {
                 self.shared = None;
                 return self.set_switches();
             }
+            ("clean", true) => return self.choose(Settings::clear),
+            ("random", true) => {
+                let number = getrandom::u32().unwrap_or_default();
+                return self.choose(|settings| _ = settings.random(number));
+            }
+            // Choosing a voice can take others away, so toggling it again isn't enough to go back.
+            (_, true) if what.starts_with("hold:pedal:") => {
+                self.held.insert(what.to_owned(), self.settings.board.clone());
+                &what["hold:".len()..]
+            }
+            (_, false) if let Some(before) = self.held.remove(what) => {
+                return self.choose(|settings| {
+                    for pedal in &mut settings.board {
+                        if let Some(old) = before.iter().find(|old| old.id == pedal.id) {
+                            (pedal.on, pedal.on_board) = (old.on, old.on_board);
+                        }
+                    }
+                });
+            }
             // Changes it back when the key goes up. So someone who's muted can talk while they hold it.
             (_, _) if let Some(what) = what.strip_prefix("hold:") => what,
             (_, true) => what,
             (_, false) => return,
         };
-        // The window doesn't expect the board to change by itself.
-        if self.edit(|settings| _ = settings.toggle(what)) {
+        self.choose(|settings| _ = settings.toggle(what));
+    }
+
+    /// The window doesn't expect the board to change by itself.
+    fn choose(&mut self, change: impl FnOnce(&mut Settings)) {
+        if self.edit(change) {
             let _ = self.app.emit("board", &self.settings.board);
         }
     }
@@ -462,9 +488,19 @@ impl Worker {
             new.board = board;
         }
         let old = self.settings.board.clone();
+        // A new one waits until it's chosen, or it would come on top of the voice they have.
+        let is_new = |id: &str| !old.is_empty() && !old.iter().any(|p| p.id == id);
+        let mut waiting = false;
+        for pedal in new.board.iter_mut().filter(|p| new.one_voice && (p.on || p.on_board) && is_new(&p.id)) {
+            (pedal.on, pedal.on_board, waiting) = (false, false, true);
+        }
         self.change(new, updated);
         if self.settings.board != old {
             let _ = self.app.emit("board", &self.settings.board);
+        }
+        if waiting {
+            self.board_edits.fetch_add(1, Relaxed);
+            self.app.state::<Account>().send(Request::BoardChanged);
         }
     }
 

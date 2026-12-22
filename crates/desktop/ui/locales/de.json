@@ -91,7 +91,6 @@
   "Copied": "Kopiert",
   "Add hotkey": "Kürzel hinzufügen",
   "Hotkey for {name}": "Tastenkürzel für {name}",
-  "Off the board": "Nicht auf dem Board",
   "Voices": "Stimmen",
   "Nothing found.": "Nichts gefunden.",
   "Search plugins": "Plugins suchen",
@@ -149,8 +148,14 @@
   "Switch on and off": "Ein- und ausschalten",
   "Only while you hold it": "Nur solange du sie hältst",
   "If it's on, it's off meanwhile.": "Ist sie an, geht sie solange aus.",
-  "The hotkeys work while it's on your board.": "Die Tastenkürzel gehen, solange sie auf deinem Board ist.",
   "Reset the knobs": "Regler zurücksetzen",
   "Done": "Fertig",
-  "Settings of {name}": "Einstellungen von {name}"
+  "Settings of {name}": "Einstellungen von {name}",
+  "My voice": "Meine Stimme",
+  "Nothing changes your voice.": "Nichts verändert deine Stimme.",
+  "Random": "Zufällig",
+  "Any of your voices.": "Irgendeine deiner Stimmen.",
+  "One at a time": "Immer nur eine",
+  "Choosing a voice takes off the one you had. Without it, they add up.": "Eine neue Stimme ersetzt die alte. Ohne das kommen sie zusammen.",
+  "Install all of them ({n})": "Alle installieren ({n})"
 }

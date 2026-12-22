@@ -24,7 +24,7 @@ main > * { flex: none; width: 100%; max-width: 1120px; margin-inline: auto; }
 .chain > .jack:last-child { margin-right: auto; }
 .jack { font-weight: 500; font-size: .95rem; padding: 10px 14px; border-radius: var(--r); background: var(--surface-3); }
 
-.pedal { --body: #68b8ff; width: 200px; min-height: 326px; height: 100%; padding: 34px 14px 14px; border-radius: 18px; background: var(--body); color: var(--ink); display: flex; flex-direction: column; gap: 14px; box-shadow: inset 0 -8px 0 rgb(0 0 0 / 22%), inset 0 2px 0 rgb(255 255 255 / 30%); }
+.pedal { width: 200px; min-height: 326px; height: 100%; padding: 34px 14px 14px; border-radius: 18px; background: var(--body); color: var(--ink); display: flex; flex-direction: column; gap: 14px; box-shadow: inset 0 -8px 0 rgb(0 0 0 / 22%), inset 0 2px 0 rgb(255 255 255 / 30%); }
 .pedal { position: relative; }
 .gear { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 5px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .gear:hover { background: rgb(0 0 0 / 15%); }
@@ -83,6 +83,8 @@ main > * { flex: none; width: 100%; max-width: 1120px; margin-inline: auto; }
 /* Every voice there is */
 .voices, .plugins { display: grid; gap: 14px; }
 .voices ul { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 22px 8px; transition: opacity .15s; }
+.voices .only { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--text-2); cursor: pointer; }
+.disc.own { --body: var(--accent-text); }
 .voices li { display: grid; justify-items: center; align-content: start; gap: 2px; text-align: center; min-width: 0; }
 .voices b { font-weight: 500; }
 .voices small { font-size: .88rem; color: var(--muted); line-height: 26px; }

@@ -32,6 +32,8 @@ pub struct Settings {
     pub monitor: bool,
     /// Whether they hear their sounds.
     pub hear_sounds: bool,
+    /// Whether choosing a voice takes the others off the board.
+    pub one_voice: bool,
     /// In the order the voice goes through them.
     pub board: Vec<BoardPedal>,
     /// Whether Stompbox is Windows' default microphone while it's open.
@@ -113,6 +115,7 @@ impl Default for Settings {
             auto_update: true,
             overlay: false,
             corner: Corner::default(),
+            one_voice: true,
             hotkeys: BTreeMap::new(),
             language: None,
         }
@@ -150,12 +153,36 @@ impl Settings {
             "overlay" => &mut self.overlay,
             _ => {
                 let Some(id) = what.strip_prefix("pedal:") else { return false };
-                let Some(pedal) = self.board.iter_mut().find(|p| p.on_board && p.id == id) else { return false };
-                &mut pedal.on
+                return self.choose(id, self.one_voice);
             }
         };
         *switch = !*switch;
         true
+    }
+
+    /// Puts a voice on, or takes it off if it was. `alone` takes the others off the board. Whether it exists.
+    /// The same as `chooseVoice` in ui/main.js.
+    pub fn choose(&mut self, id: &str, alone: bool) -> bool {
+        let Some(was) = self.board.iter().find(|p| p.id == id).map(|p| p.on_board && p.on) else { return false };
+        for pedal in &mut self.board {
+            if pedal.id == id {
+                (pedal.on, pedal.on_board) = (!was, true);
+            } else if alone {
+                (pedal.on, pedal.on_board) = (false, false);
+            }
+        }
+        true
+    }
+
+    /// Only the user's own voice.
+    pub fn clear(&mut self) {
+        self.board.iter_mut().for_each(|pedal| pedal.on = false);
+    }
+
+    /// One of the voices that aren't on, for any number.
+    pub fn random(&mut self, number: u32) -> bool {
+        let others: Vec<_> = self.board.iter().filter(|p| !(p.on_board && p.on)).map(|p| p.id.clone()).collect();
+        !others.is_empty() && self.choose(&others[number as usize % others.len()], true)
     }
 
     /// Leaves out pedals this app can't run, repeated ones, and values outside a knob's range.
@@ -207,15 +234,38 @@ mod tests {
     }
 
     #[test]
-    fn hotkeys_only_switch_what_is_on_the_board() {
-        let pedal = |id: &str, on_board| BoardPedal { id: id.into(), on: true, on_board, knobs: BTreeMap::new() };
-        let mut settings = Settings { board: vec![pedal("robot", true), pedal("cave", false)], ..Default::default() };
-        assert!(settings.toggle("pedal:robot") && settings.toggle("muted"));
-        assert!(!settings.board[0].on && settings.muted);
-        for nothing in ["pedal:cave", "pedal:gone", "robot", ""] {
+    fn choosing_a_voice_takes_the_others_away() {
+        let pedal = |id: &str, on_board| BoardPedal { id: id.into(), on: on_board, on_board, knobs: BTreeMap::new() };
+        let board = vec![pedal("robot", true), pedal("cave", false), pedal("echo", false)];
+        let mut settings = Settings { board, ..Default::default() };
+        let on = |settings: &Settings| settings.chain().filter(|p| p.on).map(|p| p.id.clone()).collect::<Vec<_>>().join(" ");
+        assert!(settings.toggle("pedal:cave") && settings.toggle("muted"));
+        assert_eq!((on(&settings).as_str(), settings.chain().count(), settings.muted), ("cave", 1, true));
+        settings.toggle("pedal:cave");
+        assert_eq!((on(&settings).as_str(), settings.chain().count()), ("", 1), "off, and still on the board");
+        settings.one_voice = false;
+        settings.toggle("pedal:robot");
+        settings.toggle("pedal:cave");
+        assert_eq!(on(&settings), "robot cave");
+        for nothing in ["pedal:gone", "robot", ""] {
             assert!(!settings.toggle(nothing), "{nothing:?}");
         }
-        assert_eq!(settings.chain().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["robot"]);
+    }
+
+    #[test]
+    fn a_random_voice_is_always_another_one() {
+        let pedal = |id: &str| BoardPedal { id: id.into(), on: true, on_board: false, knobs: BTreeMap::new() };
+        let mut settings = Settings { board: ["a", "b", "c"].map(pedal).into(), one_voice: false, ..Default::default() };
+        let mut before = String::new();
+        for number in [0, 7, u32::MAX, 4, 1, 1, 1] {
+            assert!(settings.random(number));
+            let now: Vec<_> = settings.chain().filter(|p| p.on).map(|p| p.id.clone()).collect();
+            assert!(now.len() == 1 && now[0] != before);
+            before.clone_from(&now[0]);
+        }
+        settings.clear();
+        assert!(settings.chain().all(|p| !p.on));
+        assert!(!Settings::default().random(3));
     }
 
     #[test]
