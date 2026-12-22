@@ -46,7 +46,8 @@ The app finds new versions through the website and updates itself (`src/updates.
 off in the settings, or with a button. It checks the file against the hash GitHub has for it. An installed app runs the
 installer, and the portable one replaces its own file. Each version is tried only once by itself. To try it for real,
 build two debug installers with STOMPBOX_SITE set and a `--config` that gives them another `productName`,
-`mainBinaryName`, `identifier` and `version`, and no `installerHooks`, so they leave the real app and its microphone alone.
+`mainBinaryName`, `identifier` and `version`, and no `installerHooks`, so they leave the real app and its microphone alone. Give them
+another LOCALAPPDATA too, or they put back the default microphone while the real app is using it.
 
 ## The window
 

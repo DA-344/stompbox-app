@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod details;
 mod hotkeys;
 mod key;
 mod pages;
@@ -49,7 +50,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BY_WINDOWS])))
         .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate, sounds, add_sound,
-            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, stop_sound, set_hotkeys, typing, plugin_data, save_plugin_data, install_update, cancel_update])
+            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, stop_sound, set_hotkeys, typing, plugin_data, save_plugin_data, install_update, cancel_update, details])
         .manage(Served::default())
         .register_uri_scheme_protocol("plugin", |context, request| context.app_handle().state::<Served>().answer(&request))
         .setup(move |app| {
@@ -63,7 +64,11 @@ fn main() {
             app.manage(PluginData(folder.join("plugin-data")));
             let handle = app.handle().clone();
             app.manage(Hotkeys::start(move |plugin, id| {
-                let _ = handle.emit("hotkey", json!({ "plugin": plugin, "id": id }));
+                if plugin == hotkeys::APP {
+                    handle.state::<Voice>().send(Command::Toggle(id.to_owned()));
+                } else {
+                    let _ = handle.emit("hotkey", json!({ "plugin": plugin, "id": id }));
+                }
             }));
             let file = folder.join("settings.json");
             let unsent = known.differs(&Settings::load(&file).checked(&plugins), &plugins);
@@ -127,6 +132,12 @@ fn load(voice: State<Voice>, account: State<Account>, updates: State<Updates>) -
 #[tauri::command]
 fn update(voice: State<Voice>, settings: Settings) {
     voice.change(|now| *now = settings);
+}
+
+/// What helps to find out what's wrong.
+#[tauri::command(async)]
+fn details(voice: State<Voice>, account: State<Account>, updates: State<Updates>) -> String {
+    details::text(&updates.shown(), &voice.now(), &account.shown())
 }
 
 /// Closes the app, and opens the new version.

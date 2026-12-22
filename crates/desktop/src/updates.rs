@@ -214,7 +214,7 @@ impl Worker {
 }
 
 /// The installer puts its uninstaller next to the app. The portable one is alone.
-fn installed(exe: &Path) -> bool {
+pub fn installed(exe: &Path) -> bool {
     exe.with_file_name("uninstall.exe").exists()
 }
 

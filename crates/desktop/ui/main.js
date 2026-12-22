@@ -8,6 +8,7 @@ const LANGUAGES = { en: "English", es: "Español", ca: "Català", fr: "Français
 
 let { account, settings, status, app } = await invoke("load");
 let mics = [];
+let details = "";
 let page = "board";
 let texts = {};
 
@@ -38,7 +39,19 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-const save = () => invoke("update", { settings });
+// One at a time, because several on the way at once can arrive in any order. The last one always has the latest.
+let saving = false;
+let changed = false;
+async function save() {
+  changed = true;
+  if (saving) return;
+  saving = true;
+  while (changed) {
+    changed = false;
+    await invoke("update", { settings }).catch(console.error);
+  }
+  saving = false;
+}
 const ask = (what, id = "") => invoke("ask", { what, id });
 /** The version on this PC, which can be older than the store's. */
 const pluginOf = (id) => account.here.find((p) => p.manifest.id === id)?.manifest;
@@ -97,11 +110,22 @@ function knob(c, item) {
   return el("div", { className: "knob" }, dial, c.label, output);
 }
 
+/** What the voice goes through. The rest is installed, but off the board. */
+const inChain = () => settings.board.filter((item) => item.onBoard && pluginOf(item.id));
+
+function putOnBoard(id, onBoard) {
+  settings.board.find((item) => item.id === id).onBoard = onBoard;
+  set({});
+}
+
 function pedal(item, i) {
   const { name, color, pedal: { controls } } = pluginOf(item.id);
+  const others = inChain();
   const move = (by) => {
-    const board = settings.board.filter((other) => other !== item);
-    board.splice(i + by, 0, item);
+    // Changes places with its neighbor, past those that are off the board.
+    const board = [...settings.board];
+    const [from, to] = [item, others[i + by]].map((it) => board.indexOf(it));
+    [board[from], board[to]] = [board[to], board[from]];
     set({ board });
   };
   const tool = (text, label, disabled, onclick) => el("button", { className: "text-button", "aria-label": label, disabled, onclick }, text);
@@ -117,8 +141,8 @@ function pedal(item, i) {
         })),
       el("div", { className: "pedal-tools" },
         tool(t("Left"), t("Move {name} earlier", { name }), i === 0, () => move(-1)),
-        tool(t("Remove"), t("Remove {name}", { name }), account.busy !== null, () => remove(item.id)),
-        tool(t("Right"), t("Move {name} later", { name }), i === settings.board.length - 1, () => move(1)))));
+        tool(t("Take off"), t("Take {name} off the board", { name }), false, () => putOnBoard(item.id, false)),
+        tool(t("Right"), t("Move {name} later", { name }), i === others.length - 1, () => move(1)))));
 }
 
 // Kept between renders, so the picture doesn't start over.
@@ -129,7 +153,7 @@ function boardPage() {
   const shelf = account.plugins.filter((p) => !pluginOf(p.manifest.id) && !account.waiting.includes(p.manifest.id)).sort((a, b) => exists(b) - exists(a));
   const chain = el("ol", { className: `chain stage live ${settings.effects ? "" : "bypassed"}` },
     el("li", { className: "jack" }, t("Mic")),
-    ...settings.board.filter((item) => pluginOf(item.id)).map(pedal),
+    ...inChain().map(pedal),
     el("li", { className: "jack" }, t("Game")));
   return [
     status.installed
@@ -139,7 +163,7 @@ function boardPage() {
     ...problems(),
     updates(),
     chain,
-    settings.board.length === 0 && el("p", {}, t("Nothing between your mic and the game yet. Add a pedal to change how you sound.")),
+    inChain().length === 0 && el("p", {}, t("Nothing between your mic and the game yet. Add a pedal to change how you sound.")),
     shelf.length > 0 && el("section", { className: "shelf" },
       el("h2", {}, t("Add plugins")),
       el("ul", {}, ...shelf.map((it) => [it, it.manifest]).map(([it, p]) => el("li", {},
@@ -166,8 +190,8 @@ const names = (ids) => new Intl.ListFormat(language()).format(ids.map((id) => pl
 function remove(id) {
   const lost = dependents(id);
   if (!lost.length) return ask("remove", id);
-  popup("remove", t("Remove {name}?", { name: names([id]) }), [el("p", {}, t("These need it, so they go too: {names}.", { names: names(lost) }))],
-    [t("Remove all"), () => ask("remove", id)], [t("Keep them")]);
+  popup("remove", t("Uninstall {name}?", { name: names([id]) }), [el("p", {}, t("These need it, so they go too: {names}.", { names: names(lost) }))],
+    [t("Uninstall all"), () => ask("remove", id)], [t("Keep them")]);
 }
 
 // Updates that were seen on the board don't get a dot any more.
@@ -189,14 +213,20 @@ function updates() {
 }
 
 function yourPlugins() {
-  // Pedals have their buttons on them.
-  const others = account.here.map((p) => p.manifest).filter((m) => !m.pedal);
-  return others.length > 0 && el("section", { className: "plugins" },
-    el("h2", {}, t("Your other plugins")),
-    el("ul", {}, ...others.map(({ id, name, version, pages }) => el("li", {},
+  const mine = account.here.map((p) => p.manifest);
+  const board = (id, name) => {
+    const item = settings.board.find((it) => it.id === id);
+    return item && (item.onBoard
+      ? el("button", { className: "button small plain", "aria-label": t("Take {name} off the board", { name }), onclick: () => putOnBoard(id, false) }, t("Take off the board"))
+      : el("button", { className: "button small", "aria-label": t("Put {name} on the board", { name }), onclick: () => putOnBoard(id, true) }, t("Put on the board")));
+  };
+  return mine.length > 0 && el("section", { className: "plugins" },
+    el("h2", {}, t("Your plugins")),
+    el("ul", {}, ...mine.map(({ id, name, version, pages }) => el("li", {},
       el("span", {}, el("b", {}, name), " ", el("span", { className: "muted" }, version)),
       ...pages.map((p) => el("button", { className: "button small plain", "aria-label": t("Open {name}", { name: p.title }), onclick: () => open(`${id}/${p.id}`) }, t("Open"))),
-      el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Remove {name}", { name }), onclick: () => remove(id) }, t("Remove"))))));
+      board(id, name),
+      el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Uninstall {name}", { name }), onclick: () => remove(id) }, t("Uninstall"))))));
 }
 
 /** For a new version of the app itself. */
@@ -301,6 +331,42 @@ function loginPage() {
   ];
 }
 
+/** A hotkey from a keydown event, or null while only Ctrl, Alt or Shift are down. The same as in stompbox.js. */
+function keysFrom(e) {
+  if (["Control", "Shift", "Alt", "AltGraph", "Meta"].includes(e.key) || !e.code) return null;
+  return [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.code.replace(/^(Key|Digit)/, "")].filter(Boolean).join("+");
+}
+
+// Hotkeys wait while someone chooses one.
+let choosing = false;
+function choose(on) {
+  if (on !== choosing) invoke("typing", { on });
+  choosing = on;
+}
+
+function hotkey(id, title) {
+  const input = el("input", { className: "keys", readOnly: true, value: settings.hotkeys[id] ?? "", placeholder: t("Press keys"), onfocus: () => choose(true), onblur: () => choose(false) });
+  input.onkeydown = (e) => {
+    if (e.key === "Tab") return;
+    e.preventDefault();
+    const keys = e.key === "Backspace" || e.key === "Delete" ? "" : keysFrom(e);
+    if (keys === null) return;
+    // One combination does one thing.
+    const hotkeys = Object.fromEntries(Object.entries(settings.hotkeys).filter(([other, used]) => other !== id && used !== keys));
+    if (keys) hotkeys[id] = keys;
+    input.blur();
+    set({ hotkeys });
+  };
+  return el("label", { className: "hotkey" }, title, input);
+}
+
+async function copyDetails(e) {
+  const button = e.currentTarget;
+  await navigator.clipboard.writeText(details);
+  button.textContent = t("Copied");
+  setTimeout(() => (button.textContent = t("Copy")), 2000);
+}
+
 function settingsPage() {
   const check = (key, title, hint, disabled = false) => el("label", { className: "check" },
     el("input", { type: "checkbox", checked: settings[key], disabled, onchange: (e) => set({ [key]: e.target.checked }) }),
@@ -321,6 +387,11 @@ function settingsPage() {
         el("label", {}, t("Your microphone"), select(settings.mic ?? "", options, (id) => set({ mic: id || null }))),
         check("defaultMic", t("Be the default microphone while Stompbox is open"), t("Apps that use the default one need no setting up. In others, choose Stompbox. Your own comes back when you quit."))),
       el("div", {},
+        el("h2", {}, t("Hotkeys")),
+        el("p", { className: "muted" }, t("They switch things on and off, also in games. Backspace clears one.")),
+        hotkey("effects", t("Voice effects")), hotkey("monitor", t("Hear myself")), hotkey("muted", t("Mute")),
+        ...inChain().map(({ id }) => hotkey(`pedal:${id}`, pluginOf(id).name))),
+      el("div", {},
         el("h2", {}, t("In the background")),
         check("keepRunning", t("Keep running when I close the window"), t("Find it by the clock on the taskbar. Right-click it there to quit.")),
         check("autostart", t("Open when Windows starts")),
@@ -338,7 +409,12 @@ function settingsPage() {
       el("div", {},
         el("h2", {}, t("Account")),
         el("p", {}, t("Logged in as {name}.", { name: account.name })),
-        el("div", {}, el("button", { className: "text-button", onclick: () => ask("logout") }, t("Log out"))))),
+        el("div", {}, el("button", { className: "text-button", onclick: () => ask("logout") }, t("Log out")))),
+      el("div", {},
+        el("h2", {}, t("If something goes wrong")),
+        el("p", { className: "muted" }, t("Send this along when you tell someone about a problem. It has nothing personal in it.")),
+        el("pre", { className: "details" }, details),
+        el("div", {}, el("button", { className: "button small plain", onclick: copyDetails }, t("Copy"))))),
   ];
 }
 
@@ -395,7 +471,7 @@ function render() {
 
 async function open(id) {
   page = id;
-  if (id === "settings") mics = await invoke("microphones").catch(() => []);
+  if (id === "settings") [mics, details] = await Promise.all([invoke("microphones").catch(() => []), invoke("details")]);
   render();
 }
 

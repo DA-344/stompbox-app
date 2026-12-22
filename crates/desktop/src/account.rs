@@ -252,7 +252,7 @@ impl Worker {
         // Changes made from here on aren't in what's sent now, so they mustn't be replaced by the answer.
         let edits = voice.board_edits.load(Relaxed);
         if self.unsent.is_some() {
-            let board: Vec<_> = voice.now().settings.board.iter().map(|p| json!({ "id": p.id, "enabled": p.on, "settings": p.knobs })).collect();
+            let board: Vec<_> = voice.now().settings.board.iter().map(|p| json!({ "id": p.id, "enabled": p.on, "onBoard": p.on_board, "settings": p.knobs })).collect();
             self.site.save(json!({ "board": board }))?;
             self.unsent = None;
         }

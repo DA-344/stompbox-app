@@ -28,17 +28,27 @@ pub struct Settings {
     pub start_hidden: bool,
     /// Whether a new version installs itself when the app opens.
     pub auto_update: bool,
+    /// Like "Ctrl+1", for "effects", "monitor", "muted" and "pedal:robot".
+    pub hotkeys: BTreeMap<String, String>,
     /// None for the one Windows is in.
     pub language: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BoardPedal {
     pub id: String,
     pub on: bool,
+    /// Those taken off stay installed, and keep their knobs and their place.
+    #[serde(default = "yes")]
+    pub on_board: bool,
     /// By the id of the knob. Missing ones are where the plugin starts them.
     #[serde(default)]
     pub knobs: BTreeMap<String, f32>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl BoardPedal {
@@ -62,6 +72,7 @@ impl Default for Settings {
             autostart: false,
             start_hidden: true,
             auto_update: true,
+            hotkeys: BTreeMap::new(),
             language: None,
         }
     }
@@ -76,6 +87,27 @@ impl Settings {
 
     pub fn save(&self, file: &Path) -> io::Result<()> {
         write_json(file, self)
+    }
+
+    /// What the voice goes through.
+    pub fn chain(&self) -> impl Iterator<Item = &BoardPedal> {
+        self.board.iter().filter(|p| p.on_board)
+    }
+
+    /// For a hotkey. Whether it exists.
+    pub fn toggle(&mut self, what: &str) -> bool {
+        let switch = match what {
+            "effects" => &mut self.effects,
+            "monitor" => &mut self.monitor,
+            "muted" => &mut self.muted,
+            _ => {
+                let Some(id) = what.strip_prefix("pedal:") else { return false };
+                let Some(pedal) = self.board.iter_mut().find(|p| p.on_board && p.id == id) else { return false };
+                &mut pedal.on
+            }
+        };
+        *switch = !*switch;
+        true
     }
 
     /// Leaves out pedals this app can't run, repeated ones, and values outside a knob's range.
@@ -115,10 +147,22 @@ mod tests {
             plugin(include_str!("../../../plugins/sound-editor/plugin.json")),
         ];
         let settings = serde_json::from_str::<Settings>(json).unwrap().checked(&plugins);
-        let robot = BoardPedal { id: "robot".into(), on: true, knobs: [("tone".into(), 400.0)].into() };
+        let robot = BoardPedal { id: "robot".into(), on: true, on_board: true, knobs: [("tone".into(), 400.0)].into() };
         assert_eq!(settings.board, [robot]);
         assert_eq!(settings.board[0].knob_values(&plugins[0].manifest), [400.0, 100.0], "the plugin gets every knob");
         assert!(settings.effects, "what's missing starts as usual");
+    }
+
+    #[test]
+    fn hotkeys_only_switch_what_is_on_the_board() {
+        let pedal = |id: &str, on_board| BoardPedal { id: id.into(), on: true, on_board, knobs: BTreeMap::new() };
+        let mut settings = Settings { board: vec![pedal("robot", true), pedal("cave", false)], ..Default::default() };
+        assert!(settings.toggle("pedal:robot") && settings.toggle("muted"));
+        assert!(!settings.board[0].on && settings.muted);
+        for nothing in ["pedal:cave", "pedal:gone", "robot", ""] {
+            assert!(!settings.toggle(nothing), "{nothing:?}");
+        }
+        assert_eq!(settings.chain().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["robot"]);
     }
 
     #[test]

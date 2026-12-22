@@ -14,6 +14,9 @@ use std::{
 use serde::Deserialize;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, MAPVK_VSC_TO_VK_EX, MapVirtualKeyW};
 
+/// Whose hotkeys are the app's own. No plugin has an empty id.
+pub const APP: &str = "";
+
 const LOOK_EVERY: Duration = Duration::from_millis(8);
 
 /// Like "Ctrl+Shift+1", as the website writes them too.
@@ -95,8 +98,9 @@ impl Hotkeys {
         let _ = self.wake.send(());
     }
 
+    /// Forgets those of all plugins.
     pub fn clear(&self) {
-        self.all.lock().unwrap().clear();
+        self.all.lock().unwrap().retain(|hotkey| hotkey.plugin == APP);
     }
 }
 

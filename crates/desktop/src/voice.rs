@@ -22,6 +22,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::{
     account::{Account, Request},
+    hotkeys::{self, Hotkeys, Wanted},
     plugins::Plugin,
     settings::{BoardPedal, Settings},
     sounds::Sounds,
@@ -45,6 +46,8 @@ pub enum Command {
         board: Vec<BoardPedal>,
         edits: u64,
     },
+    /// Switches "effects", "monitor", "muted" or "pedal:robot", for a hotkey.
+    Toggle(String),
     /// Plays one of the user's sounds, from 0 to 1 loud and moved by some semitones.
     Play {
         id: String,
@@ -178,6 +181,7 @@ struct Worker {
 
 impl Worker {
     fn run(mut self, commands: &Receiver<Command>) {
+        self.set_hotkeys();
         self.switches.effects.store(self.settings.effects, Relaxed);
         if let Err(problem) = self.find_cable() {
             self.status.error = Some(problem.to_string());
@@ -186,14 +190,11 @@ impl Worker {
         let mut frame = Instant::now();
         loop {
             match commands.recv_timeout(frame.saturating_duration_since(Instant::now())) {
-                Ok(Command::Change(change)) => {
-                    let mut new = self.settings.clone();
-                    change(&mut new);
-                    let board = self.settings.board.clone();
-                    self.change(new, false);
-                    if self.settings.board != board {
-                        self.board_edits.fetch_add(1, Relaxed);
-                        self.app.state::<Account>().send(Request::BoardChanged);
+                Ok(Command::Change(change)) => drop(self.edit(change)),
+                Ok(Command::Toggle(what)) => {
+                    // The window doesn't expect the board to change by itself.
+                    if self.edit(|settings| _ = settings.toggle(&what)) {
+                        let _ = self.app.emit("board", &self.settings.board);
                     }
                 }
                 Ok(Command::Plugins { plugins, sounds, board, edits }) => {
@@ -220,6 +221,25 @@ impl Worker {
             self.tell();
         }
         self.save();
+    }
+
+    /// Something the user changed here. Says whether that was the board.
+    fn edit(&mut self, change: impl FnOnce(&mut Settings)) -> bool {
+        let mut new = self.settings.clone();
+        change(&mut new);
+        let board = self.settings.board.clone();
+        self.change(new, false);
+        let changed = self.settings.board != board;
+        if changed {
+            self.board_edits.fetch_add(1, Relaxed);
+            self.app.state::<Account>().send(Request::BoardChanged);
+        }
+        changed
+    }
+
+    fn set_hotkeys(&self) {
+        let wanted: Vec<_> = self.settings.hotkeys.iter().map(|(id, keys)| Wanted { id: id.clone(), keys: keys.clone() }).collect();
+        self.app.state::<Hotkeys>().set(hotkeys::APP, &wanted);
     }
 
     fn play(&mut self, id: &str, volume: f32, pitch: f32) {
@@ -316,7 +336,7 @@ impl Worker {
     fn chain(&mut self) -> Result<Chain> {
         let mut chain = Chain::default();
         self.controls.clear();
-        for item in &self.settings.board {
+        for item in self.settings.chain() {
             let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id).ok_or("a plugin is missing")?;
             let controls = Controls::new(&item.knob_values(&plugin.manifest));
             controls.set_on(item.on);
@@ -327,7 +347,7 @@ impl Worker {
     }
 
     fn turn_knobs(&self) {
-        for (item, controls) in self.settings.board.iter().zip(&self.controls) {
+        for (item, controls) in self.settings.chain().zip(&self.controls) {
             controls.set_on(item.on);
             let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id);
             for (i, value) in plugin.map(|p| item.knob_values(&p.manifest)).into_iter().flatten().enumerate() {
@@ -362,10 +382,10 @@ impl Worker {
         self.switches.effects.store(self.settings.effects, Relaxed);
         self.switches.muted.store(self.settings.muted, Relaxed);
 
-        let same_pedals = !reload && old.board.iter().map(|p| &p.id).eq(self.settings.board.iter().map(|p| &p.id));
+        let same_pedals = !reload && old.chain().map(|p| &p.id).eq(self.settings.chain().map(|p| &p.id));
         // Switching a crashed one on again gives it another chance.
         let again = same_pedals
-            && old.board.iter().zip(&self.settings.board).zip(&self.controls).any(|((old, new), c)| !old.on && new.on && c.broken());
+            && old.chain().zip(self.settings.chain()).zip(&self.controls).any(|((old, new), c)| !old.on && new.on && c.broken());
         self.switches.monitor.store(self.settings.monitor, Relaxed);
         if old.mic != self.settings.mic || (old.monitor != self.settings.monitor && !self.sounds) {
             self.start();
@@ -378,6 +398,9 @@ impl Worker {
                 Ok(false) => self.start(),
                 Err(problem) => self.status.error = Some(problem.to_string()),
             }
+        }
+        if old.hotkeys != self.settings.hotkeys {
+            self.set_hotkeys();
         }
         if old.default_mic != self.settings.default_mic {
             self.stand_in();
@@ -429,7 +452,7 @@ impl Worker {
     fn tell(&mut self) {
         self.status.installed = self.cable.is_some();
         self.status.running = self.running.is_some();
-        let broken = self.settings.board.iter().zip(&self.controls).filter(|(_, c)| c.broken());
+        let broken = self.settings.chain().zip(&self.controls).filter(|(_, c)| c.broken());
         self.status.broken = broken.map(|(p, _)| p.id.clone()).collect();
 
         let mut now = self.now.lock().unwrap();
