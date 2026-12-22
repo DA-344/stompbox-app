@@ -1,0 +1,42 @@
+{
+  "apiVersion": 2,
+  "id": "autotune",
+  "name": "Autotune",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Every word becomes a pop song.",
+  "description": "Pulls your voice to the closest note. At full speed it jumps from note to note, and slower it only helps you sing. Key 0 allows every note, and 1 to 12 only those of a major key, from C to B.",
+  "color": "bubblegum",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "speed",
+        "label": "Speed",
+        "min": 0,
+        "max": 100,
+        "default": 100,
+        "unit": "%"
+      },
+      {
+        "id": "key",
+        "label": "Key",
+        "min": 0,
+        "max": 12,
+        "default": 0,
+        "unit": ""
+      },
+      {
+        "id": "pitch",
+        "label": "Pitch",
+        "min": -12,
+        "max": 12,
+        "default": 0,
+        "unit": "st"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
