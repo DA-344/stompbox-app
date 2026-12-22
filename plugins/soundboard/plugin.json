@@ -2,15 +2,16 @@
   "apiVersion": 2,
   "id": "soundboard",
   "name": "Soundboard",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Stompbox",
   "summary": "Play sounds into your mic with a key press.",
-  "description": "Adds a page for your sounds, each with its own hotkey, volume and way of playing. Sort them into boards, loop them, or let them silence your voice. The files stay in a folder on your PC. Other plugins can build on it.",
+  "description": "Adds a page for your sounds, each with its own hotkey, volume and way of playing. Sort them into boards, loop them, or let them silence your voice. The files stay in a folder on your PC. Find new ones on myinstants.com without leaving the app. Other plugins can build on it.",
   "color": "bubblegum",
   "requires": [],
   "permissions": [
     "files",
-    "hotkeys"
+    "hotkeys",
+    "network"
   ],
   "pedal": null,
   "pages": [

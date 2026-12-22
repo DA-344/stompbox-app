@@ -10,6 +10,8 @@ let message = "";
 let adding = 0;
 let board = "";
 let search = "";
+/** What's being looked for on the internet, or null while that isn't open. */
+let online = null;
 /** The one that's being moved somewhere else, or held down. */
 let dragged = null;
 let held = null;
@@ -27,7 +29,7 @@ const attempt = (work) => async (...args) => {
   try {
     await work(...args);
   } catch (error) {
-    message = { "not-audio": t("That file has no sound this app can read."), "too-long": t("Sounds can be up to 10 minutes long.") }[error.message] ?? error.message;
+    message = { "not-audio": t("That file has no sound this app can read."), "too-long": t("Sounds can be up to 10 minutes long."), offline: t("Can't reach the internet right now. Try again in a moment."), gone: t("That sound isn't there any more.") }[error.message] ?? error.message;
   }
   render();
 };
@@ -209,6 +211,112 @@ function fill() {
   if (!found.length) pads.append(el("li", { className: "muted nothing" }, search ? t("Nothing found.") : t("Nothing on this board yet. Drop files here, or choose it in a sound's settings.")));
 }
 
+/** Opens the search, with what's popular until something is typed. */
+function lookOnline(text = "") {
+  online = { text, page: 0, found: [], more: false, busy: false, turn: (online?.turn ?? 0) + 1 };
+  return nextPage();
+}
+async function nextPage() {
+  const now = online;
+  now.busy = true;
+  render();
+  try {
+    const found = await stompbox.online.find(now.text, now.page + 1);
+    now.page++;
+    now.more = found.length > 0;
+    now.found.push(...found.filter(({ file }) => !now.found.some((other) => other.file === file)));
+  } finally {
+    now.busy = false;
+  }
+}
+
+// Only the user hears it, before they add it.
+let speaker = null;
+let trying = null;
+const fetched = new Map();
+async function fetchSound(file) {
+  if (!fetched.has(file)) fetched.set(file, await stompbox.online.get(file));
+  if (fetched.size > 40) fetched.delete(fetched.keys().next().value);
+  // Decoding empties it, and so does sending it away.
+  return fetched.get(file).slice(0);
+}
+function quiet() {
+  trying?.node?.stop();
+  trying = null;
+}
+async function tryOut(file) {
+  const same = trying?.file === file;
+  quiet();
+  if (same) return;
+  const now = (trying = { file });
+  render();
+  speaker ??= new AudioContext();
+  try {
+    const sound = await speaker.decodeAudioData(await fetchSound(file)).catch((error) => {
+      throw error.name === "EncodingError" ? new Error("not-audio") : error;
+    });
+    // Another one was pressed meanwhile.
+    if (trying !== now) return;
+    now.node = speaker.createBufferSource();
+    now.node.buffer = sound;
+    const volume = speaker.createGain();
+    volume.gain.value = 0.5;
+    now.node.connect(volume).connect(speaker.destination);
+    now.node.onended = () => {
+      if (trying !== now) return;
+      trying = null;
+      render();
+    };
+    now.node.start();
+  } catch (error) {
+    if (trying === now) trying = null;
+    throw error;
+  }
+}
+
+const getting = new Set();
+async function addOnline({ file, name }) {
+  getting.add(file);
+  render();
+  try {
+    const { id } = await main.addSound(name, await fetchSound(file));
+    await main.setAbout(id, { from: file, ...(board && { board }) });
+    state = await main.state();
+  } finally {
+    getting.delete(file);
+  }
+}
+
+const wish = el("input", { type: "text", maxLength: 80 });
+wish.onkeydown = (e) => e.key === "Enter" && attempt(lookOnline)(wish.value.trim());
+let typed = 0;
+wish.oninput = () => {
+  clearTimeout(typed);
+  typed = setTimeout(() => online && wish.value.trim() !== online.text && attempt(lookOnline)(wish.value.trim()), 600);
+};
+
+function results() {
+  wish.placeholder = t("Search on the internet");
+  wish.setAttribute("aria-label", t("Search on the internet"));
+  const have = new Set(state.sounds.map((s) => s.from));
+  const row = (sound, i) => el("li", { className: `found ${COLORS[i % COLORS.length]} ${trying?.file === sound.file ? "playing" : ""}` },
+    el("button", { className: "try", "aria-label": t("Listen to {name}", sound), title: t("Only you hear it"), onclick: attempt(() => tryOut(sound.file)) }, trying?.file === sound.file ? "■" : "▶"),
+    el("b", { title: sound.name }, sound.name),
+    have.has(sound.file) ? el("span", { className: "muted" }, t("Added"))
+      : el("button", { className: "button small", "aria-label": t("Add {name}", sound), disabled: getting.has(sound.file), onclick: attempt(() => addOnline(sound)) }, getting.has(sound.file) ? t("Adding...") : t("Add")));
+  return el("section", { className: "online" },
+    el("div", { className: "row" }, wish, el("button", { className: "button plain", onclick: () => {
+      online = null;
+      quiet();
+      render();
+    } }, state.sounds.length ? t("Back to my sounds") : t("Close"))),
+    el("h2", {}, online.text ? t("Results") : t("Popular now")),
+    el("ul", { className: "stage results" }, ...online.found.map(row),
+      !online.found.length && el("li", { className: "muted nothing" }, online.busy ? t("Searching...") : t("Nothing found.")),
+      online.more && el("li", { className: "nothing" }, el("button", { className: "button plain", disabled: online.busy, onclick: attempt(nextPage) }, online.busy ? t("Searching...") : t("Show more")))),
+    el("p", { className: "muted" }, t("From myinstants.com, where anyone can upload sounds. The ones you add are saved on your PC.")));
+}
+
 const picker = el("input", { type: "file", multiple: true, accept: "audio/*,video/*,.mp3,.wav,.ogg,.opus,.m4a,.flac", onchange: async () => {
   const files = [...picker.files];
   picker.value = "";
@@ -220,6 +328,8 @@ function render() {
   const all = () => [...document.querySelectorAll("button, input, select")];
   const focused = all().indexOf(document.activeElement);
   const scrolled = pads.scrollTop;
+  const list = document.querySelector(".results")?.scrollTop ?? 0;
+  const turn = document.querySelector(".results")?.turn;
   if (!state.boards.some((b) => b.id === board)) board = "";
   finder.placeholder = t("Search sounds");
   finder.setAttribute("aria-label", t("Search sounds"));
@@ -228,23 +338,33 @@ function render() {
   document.body.replaceChildren(
     el("header", { className: "row" },
       el("h1", {}, t("Sounds")),
-      state.sounds.length > 0 && finder,
+      state.sounds.length > 0 && !online && finder,
       el("label", { className: "row stop" }, t("Stop everything with"), keysField(state.stopKeys, t("Stop everything with"), (keys) => main.setStopKeys(keys))),
       el("button", { className: "button plain", disabled: !state.playing.length, onclick: attempt(() => main.stopSound()) }, t("Stop")),
+      stompbox.online && !online && el("button", { className: "button plain", onclick: () => {
+        wish.value = "";
+        attempt(lookOnline)();
+      } }, t("Find sounds")),
       state.sounds.length > 0 && add("button")),
-    message ? el("p", { className: "notice", role: "alert" }, message) : state.sounds.length ? boards() : el("p", { className: "muted" }, t("Everyone who hears you hears them, and so do you. Hotkeys also work in games.")),
-    state.sounds.length
+    message ? el("p", { className: "notice", role: "alert" }, message) : online ? "" : state.sounds.length ? boards() : el("p", { className: "muted" }, t("Everyone who hears you hears them, and so do you. Hotkeys also work in games.")),
+    online ? results() : state.sounds.length
       ? el("div", { className: `board ${sound ? "" : "alone"}` }, pads, sound && panel(sound))
-      : el("section", { className: "stage empty" }, el("h2", {}, t("No sounds yet")), el("p", {}, t("Drop audio files here, or pick them. Voice messages and videos work too.")), add("button")));
+      : el("section", { className: "stage empty" }, el("h2", {}, t("No sounds yet")), el("p", {}, t("Drop audio files here, or pick them. Voice messages and videos work too.")), el("div", { className: "row" }, add("button"),
+          stompbox.online && el("button", { className: "button plain", onclick: attempt(() => lookOnline()) }, t("Find sounds")))));
   document.body.append(picker);
   pads.scrollTop = scrolled;
+  const shownNow = document.querySelector(".results");
+  if (shownNow) {
+    shownNow.turn = online.turn;
+    if (turn === online.turn) shownNow.scrollTop = list;
+  }
   all()[focused]?.focus({ preventScroll: true });
 }
 
 async function update() {
   state = await main.state();
   // Writing a name shouldn't be interrupted.
-  if (!document.activeElement?.matches("input:not([readonly], [type=range], [type=file], [type=checkbox], .find)")) render();
+  if (!document.activeElement?.matches("input:not([readonly], [type=range], [type=file], [type=checkbox], .find, .online input)")) render();
 }
 main.on("changed", update);
 main.on("playing", (playing) => {
