@@ -1,0 +1,23 @@
+{
+  "apiVersion": 2,
+  "id": "share",
+  "name": "Share sound",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Put a video, a song or a whole game through your mic.",
+  "description": "Pick a window like when you share your screen, and everyone who hears you hears what it plays, straight from the program. Share the whole desktop too, without the voices of your call. Pause it, or hold a hotkey to let only one part through. Needs Stompbox 0.6 or later.",
+  "color": "sky",
+  "requires": [],
+  "permissions": [
+    "share",
+    "hotkeys"
+  ],
+  "pedal": null,
+  "pages": [
+    {
+      "id": "share",
+      "title": "Share"
+    }
+  ],
+  "api": []
+}
