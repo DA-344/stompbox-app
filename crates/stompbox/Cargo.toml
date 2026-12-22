@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+cable.workspace = true
 plugin-format.workspace = true
 engine.workspace = true
 hound.workspace = true

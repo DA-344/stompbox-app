@@ -9,3 +9,4 @@
   When it changes, change both and keep the files in `contract/` identical in the two repos.
 - Plugin code only runs inside `plugin-host`, which gives it no access to the PC. A plugin that crashes or hangs is skipped.
 - `Effect::process`, `Chain::process` and the callbacks in `engine/src/live.rs` run live on audio. No allocating, locking or waiting in them.
+- `crates/cable/driver` is signed by Microsoft: never edit, reformat or rebuild those files, only replace them all with a newer release.

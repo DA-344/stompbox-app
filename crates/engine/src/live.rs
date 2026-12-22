@@ -1,7 +1,7 @@
 use std::error::Error;
 
 use cpal::{
-    BufferSize, Device, SampleFormat, Stream, StreamConfig,
+    BufferSize, Device, ErrorKind, SampleFormat, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use rtrb::{Consumer, RingBuffer};
@@ -20,11 +20,24 @@ fn name(device: &Device) -> String {
     device.description().map(|d| d.name().to_owned()).unwrap_or_else(|_| "Unknown device".into())
 }
 
-/// The default device, or the first with `wanted` in its name.
-fn pick(mut all: impl Iterator<Item = Device>, default: Option<Device>, wanted: Option<&str>, kind: &str) -> Result<Device> {
+/// Which microphone or output to use.
+#[derive(Clone, Copy)]
+pub enum Pick<'a> {
+    Default,
+    /// The first with this in its name.
+    Named(&'a str),
+    /// Windows' id for it.
+    Id(&'a str),
+}
+
+fn pick(mut all: impl Iterator<Item = Device>, default: Option<Device>, wanted: Pick, kind: &str) -> Result<Device> {
+    let mut with_id = |id: &str| all.find(|d| d.id().is_ok_and(|i| i.id() == id)).ok_or_else(|| format!("that {kind} is gone").into());
     match wanted {
-        None => default.ok_or_else(|| format!("Windows has no default {kind}").into()),
-        Some(wanted) => all
+        // Looked up by id, because cpal's default device moves along when Windows' default changes. While Stompbox is
+        // the default microphone, it would listen to itself.
+        Pick::Default => with_id(default.ok_or_else(|| format!("Windows has no default {kind}"))?.id()?.id()),
+        Pick::Id(id) => with_id(id),
+        Pick::Named(wanted) => all
             .find(|d| name(d).to_lowercase().contains(&wanted.to_lowercase()))
             .ok_or_else(|| format!("there is no {kind} with {wanted:?} in its name").into()),
     }
@@ -38,7 +51,7 @@ pub struct Live {
 }
 
 impl Live {
-    pub fn new(mic: Option<&str>, out: Option<&str>) -> Result<Self> {
+    pub fn new(mic: Pick, out: Pick) -> Result<Self> {
         let host = cpal::default_host();
         let mic = pick(host.input_devices()?, host.default_input_device(), mic, "microphone")?;
         let out = pick(host.output_devices()?, host.default_output_device(), out, "output")?;
@@ -51,6 +64,10 @@ impl Live {
 
     pub fn mic(&self) -> String {
         name(&self.mic)
+    }
+
+    pub fn mic_is(&self, id: &str) -> bool {
+        self.mic.id().is_ok_and(|mic| mic.id() == id)
     }
 
     pub fn out(&self) -> String {
@@ -66,7 +83,12 @@ impl Live {
         let rate = self.sample_rate() as usize;
         let (mut ready, waiting) = RingBuffer::new(rate / 2);
         let mut playback = Playback::new(waiting, rate / 50);
-        let failed = |e| eprintln!("Audio problem: {e}");
+        let failed = |e: cpal::Error| {
+            // A short gap in the sound, normal while starting. `Playback` recovers from it.
+            if e.kind() != ErrorKind::Xrun {
+                eprintln!("Audio problem: {e}");
+            }
+        };
 
         let mic_channels = self.mic_config.channels as usize;
         let mut mono = Vec::with_capacity(rate);

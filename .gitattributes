@@ -1,0 +1,2 @@
+# Signed by Microsoft: changing even a line ending makes Windows refuse the driver.
+crates/cable/driver/** -text

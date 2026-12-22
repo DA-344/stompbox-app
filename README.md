@@ -6,6 +6,7 @@ The website is a separate repo, normally checked out next to this one as `../web
 
     crates/plugin-format   plugin.json, and which plugins need which
     crates/engine          microphone, pedals, output
+    crates/cable           the Stompbox microphone that games and Discord listen to
     crates/plugin-host     runs plugin code in a WebAssembly sandbox
     crates/plugin-sdk      what plugins are built with
     crates/stompbox        the app
@@ -16,9 +17,19 @@ The website is a separate repo, normally checked out next to this one as `../web
     cargo run -p stompbox -- plan sound-editor
 
     rustup target add wasm32-unknown-unknown                 # once, plugins are built for it
-    cargo run --release -- hear robot                        # talk through it, with headphones
+    cargo run --release -- talk robot                        # games and Discord hear you through it
+    cargo run --release -- hear robot                        # hear yourself through it, with headphones
     cargo run --release -- hear robot tone=200 --mic usb     # other knobs, other microphone
     cargo run --release -- render robot in.wav out.wav
+
+## The microphone
+
+Windows can't have a virtual microphone without a driver, so a small signed one is built into the app, see
+`crates/cable/driver`. The first `talk` installs it: one permission prompt, no restart, nothing to download. While `talk`
+runs, Stompbox is the default microphone, and the user's own comes back afterwards. If the app was killed, it comes back
+the next time it starts. `remove-mic` uninstalls the driver.
+
+    cargo test -p cable -- --ignored --test-threads 1        # tests it for real, once installed
 
 ## Plugins
 
