@@ -19,6 +19,8 @@ jobs:
     if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     permissions:
+      # GitHub wants this for a pull request in a private repo.
+      contents: read
       pull-requests: write
     steps:
       - env:
