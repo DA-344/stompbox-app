@@ -8,6 +8,11 @@ let state = await main.state();
 let chosen = null;
 let message = "";
 let adding = 0;
+let board = "";
+let search = "";
+/** The one that's being moved somewhere else, or held down. */
+let dragged = null;
+let held = null;
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -33,7 +38,8 @@ async function addFiles(files) {
     adding++;
     render();
     try {
-      await main.addSound(file.name.replace(/\.[^.]*$/, ""), await file.arrayBuffer());
+      const { id } = await main.addSound(file.name.replace(/\.[^.]*$/, ""), await file.arrayBuffer());
+      if (board) await main.setAbout(id, { board });
     } catch (error) {
       failed.push(error);
     }
@@ -42,8 +48,8 @@ async function addFiles(files) {
   if (failed.length) throw failed[0];
 }
 
-function keysField(value, label, onset) {
-  const input = el("input", { className: "keys", readOnly: true, value: value || "", placeholder: t("Press keys"), "aria-label": label });
+function keysField(value, label, onset, placeholder = t("Press keys")) {
+  const input = el("input", { className: "keys", readOnly: true, value: value || "", placeholder, "aria-label": label });
   input.onkeydown = (e) => {
     if (e.key === "Tab") return;
     e.preventDefault();
@@ -66,13 +72,47 @@ function slider(label, value, { min, max, step, unit }, onset) {
   return el("label", {}, el("span", {}, label, output), input);
 }
 
+const letGo = () => {
+  if (held) attempt((id) => main.press(id, false))(held);
+  held = null;
+};
+for (const event of ["pointerup", "pointercancel", "blur"]) addEventListener(event, letGo);
+
 function pad(s) {
   const playing = state.playing.includes(s.id);
+  const paused = state.paused.includes(s.id);
+  const hold = s.mode === "hold";
   // From its id, so a sound keeps its color.
   const color = COLORS[parseInt(s.id.slice(0, 4), 16) % COLORS.length];
-  return el("li", { className: `pad ${color} ${playing ? "playing" : ""} ${chosen === s.id ? "chosen" : ""}` },
-    el("button", { className: "play", "aria-label": playing ? t("Stop {name}", s) : t("Play {name}", s), onclick: attempt(() => (state.playing.includes(s.id) ? main.stopSound(s.id) : main.playSound(s.id))) },
-      el("span", { className: "name" }, s.name), s.hotkey ? el("kbd", {}, s.hotkey) : null),
+  const down = () => {
+    held = s.id;
+    attempt(() => main.press(s.id, true))();
+  };
+  return el("li", {
+    className: `pad ${color} ${playing ? "playing" : ""} ${paused ? "paused" : ""} ${chosen === s.id ? "chosen" : ""}`,
+    // What's held down can't be moved at the same time.
+    draggable: !hold,
+    ondragstart: (e) => {
+      dragged = s.id;
+      e.dataTransfer.setData("text/plain", s.name);
+    },
+    ondragend: () => (dragged = null),
+    ondragenter: (e) => dragged && dragged !== s.id && e.currentTarget.classList.add("over"),
+    ondragleave: (e) => e.currentTarget.contains(e.relatedTarget) || e.currentTarget.classList.remove("over"),
+    ondrop: () => {
+      const id = dragged;
+      dragged = null;
+      if (id && id !== s.id) attempt(() => main.move(id, s.id))();
+    },
+  },
+    el("button", {
+      className: "play", "aria-label": t("Play {name}", s),
+      ...(hold
+        ? { onpointerdown: down, onkeydown: (e) => [" ", "Enter"].includes(e.key) && !e.repeat && down(), onkeyup: letGo }
+        : { onclick: attempt(() => main.press(s.id, true)) }),
+    }, s.emoji || s.name.slice(0, 2)),
+    el("b", { title: s.name }, s.name),
+    keysField(s.hotkey, t("Hotkey for {name}", s), (hotkey) => main.change(s.id, { hotkey }), t("Add hotkey")),
     el("button", {
       className: "more", "aria-label": t("Settings for {name}", s), "aria-expanded": chosen === s.id,
       onclick: () => {
@@ -82,19 +122,91 @@ function pad(s) {
     }, "⋯"));
 }
 
+function select(label, value, options, onset) {
+  const list = el("select", { onchange: () => attempt(onset)(list.value) }, ...options.map(([id, name]) => el("option", { value: id }, name)));
+  list.value = value;
+  return el("label", {}, label, list);
+}
+
 function panel(s) {
   const name = el("input", { value: s.name, maxLength: 40, onchange: attempt(() => main.change(s.id, { name: name.value })) });
+  // One emoji can be many characters long.
+  const emoji = el("input", { className: "emoji", value: s.emoji, placeholder: "🎺", onchange: attempt(() => main.setAbout(s.id, { emoji: [...new Intl.Segmenter().segment(emoji.value.trim())][0]?.segment ?? "" })) });
+  const check = (key, title) => el("label", { className: "check" }, el("input", { type: "checkbox", checked: s[key], onchange: (e) => attempt((on) => main.setAbout(s.id, { [key]: on }))(e.target.checked) }), title);
+  const near = shown();
+  const at = near.findIndex((other) => other.id === s.id);
+  const move = (by, text) => el("button", { className: "text-button", disabled: !near[at + by], onclick: attempt(() => main.move(s.id, near[at + by].id)) }, text);
   return el("section", { className: "panel", "aria-label": t("Settings for {name}", s) },
-    el("label", {}, t("Name"), name),
+    el("div", { className: "pair" }, el("label", {}, t("Name"), name), el("label", {}, "Emoji", emoji)),
     el("label", {}, t("Hotkey"), keysField(s.hotkey, t("Hotkey"), (hotkey) => main.change(s.id, { hotkey }))),
     slider(t("Volume"), s.volume, { min: 0, max: 100, step: 1, unit: "%" }, (volume) => main.change(s.id, { volume })),
     ...state.effects.map((e) => slider(e.label, s.values[e.key], e, async (value) => {
       await main.setValue(s.id, e.key, value);
       state = await main.state();
     })),
+    select(t("Pressing it again"), s.mode, [["restart", t("Starts over")], ["stop", t("Stops")], ["pause", t("Pauses")], ["overlap", t("Plays over itself")], ["hold", t("Plays while you hold it")]], (mode) => main.setAbout(s.id, { mode })),
+    s.mode !== "hold" && check("loop", t("Repeat until I stop it")),
+    check("stopOthers", t("Stop the other sounds")),
+    check("muteOthers", t("Silence the other sounds meanwhile")),
+    check("muteVoice", t("Silence my voice meanwhile")),
+    state.boards.length > 0 && select(t("Board"), s.board, [["", t("None")], ...state.boards.map((b) => [b.id, b.name])], (id) => main.setAbout(s.id, { board: id })),
+    el("div", { className: "row" }, move(-1, t("Move back")), move(1, t("Move forward"))),
     el("div", { className: "row" },
       ...state.actions.map((a) => el("button", { className: "button small plain", onclick: attempt(() => main.act(a.key, s.id)) }, a.label)),
       el("button", { className: "text-button danger", onclick: attempt(() => main.remove(s.id)) }, t("Delete"))));
+}
+
+/** What's on the open board and fits the search. */
+const shown = () => state.sounds.filter((s) => (!board || s.board === board) && s.name.toLowerCase().includes(search.toLowerCase()));
+
+let naming = false;
+function boards() {
+  const tab = (id, name) => el("button", { "aria-pressed": board === id, onclick: () => {
+    board = id;
+    naming = false;
+    render();
+  } }, name);
+  const open = state.boards.find((b) => b.id === board);
+  const field = (value, label, done) => {
+    const input = el("input", { value, maxLength: 24, placeholder: label, "aria-label": label });
+    input.onkeydown = (e) => e.key === "Enter" && input.blur();
+    input.onblur = () => attempt(done)(input.value.trim());
+    return input;
+  };
+  let fresh = null;
+  if (naming) {
+    fresh = field("", t("Name of the board"), async (name) => {
+      naming = false;
+      if (name) board = await main.addBoard(name);
+      state = await main.state();
+    });
+    setTimeout(() => fresh.focus());
+  }
+  return el("div", { className: "tabs" },
+    tab("", t("All")), ...state.boards.map((b) => tab(b.id, b.name)),
+    fresh ?? el("button", { onclick: () => {
+      naming = true;
+      render();
+    } }, t("+ New board")),
+    open && el("span", { className: "row own" },
+      field(open.name, t("Name of the board"), (name) => name && name !== open.name && main.renameBoard(open.id, name)),
+      el("button", { className: "text-button danger", onclick: attempt(async () => {
+        board = "";
+        await main.removeBoard(open.id);
+        state = await main.state();
+      }) }, t("Delete the board"))));
+}
+
+const finder = el("input", { className: "find", type: "text" });
+finder.oninput = () => {
+  search = finder.value;
+  fill();
+};
+const pads = el("ul", { className: "pads stage" });
+function fill() {
+  const found = shown();
+  pads.replaceChildren(...found.map(pad));
+  if (!found.length) pads.append(el("li", { className: "muted nothing" }, search ? t("Nothing found.") : t("Nothing on this board yet. Drop files here, or choose it in a sound's settings.")));
 }
 
 const picker = el("input", { type: "file", multiple: true, accept: "audio/*,video/*,.mp3,.wav,.ogg,.opus,.m4a,.flac", onchange: async () => {
@@ -105,30 +217,34 @@ const picker = el("input", { type: "file", multiple: true, accept: "audio/*,vide
 const add = (className) => el("button", { className, disabled: adding > 0, onclick: () => picker.click() }, adding ? t("Adding...") : t("Add sounds"));
 
 function render() {
-  const all = () => [...document.querySelectorAll("button, input")];
+  const all = () => [...document.querySelectorAll("button, input, select")];
   const focused = all().indexOf(document.activeElement);
-  const scrolled = document.querySelector(".pads")?.scrollTop ?? 0;
+  const scrolled = pads.scrollTop;
+  if (!state.boards.some((b) => b.id === board)) board = "";
+  finder.placeholder = t("Search sounds");
+  finder.setAttribute("aria-label", t("Search sounds"));
+  fill();
   const sound = state.sounds.find((s) => s.id === chosen);
   document.body.replaceChildren(
     el("header", { className: "row" },
       el("h1", {}, t("Sounds")),
+      state.sounds.length > 0 && finder,
       el("label", { className: "row stop" }, t("Stop everything with"), keysField(state.stopKeys, t("Stop everything with"), (keys) => main.setStopKeys(keys))),
       el("button", { className: "button plain", disabled: !state.playing.length, onclick: attempt(() => main.stopSound()) }, t("Stop")),
       state.sounds.length > 0 && add("button")),
-    message ? el("p", { className: "notice", role: "alert" }, message) : el("p", { className: "muted" }, t("Everyone who hears you hears them, and so do you. Hotkeys also work in games.")),
+    message ? el("p", { className: "notice", role: "alert" }, message) : state.sounds.length ? boards() : el("p", { className: "muted" }, t("Everyone who hears you hears them, and so do you. Hotkeys also work in games.")),
     state.sounds.length
-      ? el("div", { className: `board ${sound ? "" : "alone"}` }, el("ul", { className: "pads stage" }, ...state.sounds.map(pad)), sound && panel(sound))
+      ? el("div", { className: `board ${sound ? "" : "alone"}` }, pads, sound && panel(sound))
       : el("section", { className: "stage empty" }, el("h2", {}, t("No sounds yet")), el("p", {}, t("Drop audio files here, or pick them. Voice messages and videos work too.")), add("button")));
   document.body.append(picker);
-  const pads = document.querySelector(".pads");
-  if (pads) pads.scrollTop = scrolled;
+  pads.scrollTop = scrolled;
   all()[focused]?.focus({ preventScroll: true });
 }
 
 async function update() {
   state = await main.state();
   // Writing a name shouldn't be interrupted.
-  if (!document.activeElement?.matches("input:not([readonly], [type=range], [type=file])")) render();
+  if (!document.activeElement?.matches("input:not([readonly], [type=range], [type=file], [type=checkbox], .find)")) render();
 }
 main.on("changed", update);
 main.on("playing", (playing) => {
@@ -139,8 +255,8 @@ main.on("playing", (playing) => {
 for (const name of ["dragover", "dragleave", "drop"]) {
   addEventListener(name, (e) => {
     e.preventDefault();
-    document.body.classList.toggle("dropping", name === "dragover");
-    if (name === "drop" && e.dataTransfer.files.length) attempt(addFiles)([...e.dataTransfer.files]);
+    document.body.classList.toggle("dropping", name === "dragover" && !dragged);
+    if (name === "drop" && !dragged && e.dataTransfer.files.length) attempt(addFiles)([...e.dataTransfer.files]);
   });
 }
 render();
