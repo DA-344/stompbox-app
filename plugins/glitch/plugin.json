@@ -1,0 +1,34 @@
+{
+  "apiVersion": 2,
+  "id": "glitch",
+  "name": "Glitch",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Your connection is fine. This is you now.",
+  "description": "Your voice gets stuck, skips and falls apart like a bad call. Your team will ask if you're lagging.",
+  "color": "tangerine",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "stutter",
+        "label": "Stutter",
+        "min": 0,
+        "max": 100,
+        "default": 30,
+        "unit": "%"
+      },
+      {
+        "id": "crush",
+        "label": "Crush",
+        "min": 0,
+        "max": 100,
+        "default": 25,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
