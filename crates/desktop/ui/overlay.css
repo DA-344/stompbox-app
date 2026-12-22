@@ -1,0 +1,11 @@
+/* Over a game, so only what's needed can be seen. */
+html, body { background: transparent; overflow: hidden; }
+body { height: 100vh; padding: 16px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; font-size: 14px; line-height: 1.3; font-weight: 500; }
+body.right { align-items: flex-end; }
+body.bottom { flex-direction: column-reverse; }
+p { max-width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; background: rgb(10 8 16 / 78%); }
+p span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; flex: none; background: var(--accent); }
+.off svg { background: var(--red); color: var(--ink); }
+.bleep svg { background: var(--sun, #ffcb3d); color: var(--ink); }
+.sound svg { background: var(--surface-4); }

@@ -42,10 +42,18 @@ makes a GitHub release with the installer and the portable exe, and the website'
 Older ones stay available there. Changes without a new version only reach people through the next one, except plugins,
 which the app downloads by itself.
 
+The app finds new versions through the website and updates itself (`src/updates.rs`): when it opens, unless that's turned
+off in the settings, or with a button. It checks the file against the hash GitHub has for it. An installed app runs the
+installer, and the portable one replaces its own file. Each version is tried only once by itself. To try it for real,
+build two debug installers with STOMPBOX_SITE set and a `--config` that gives them another `productName`,
+`mainBinaryName`, `identifier` and `version`, and no `installerHooks`, so they leave the real app and its microphone alone. Give them
+another LOCALAPPDATA too, or they put back the default microphone while the real app is using it.
+
 ## The window
 
 `crates/desktop/ui` is plain HTML, CSS and JavaScript, with no build step. It sends all settings back after every change, and
-`src/voice.rs` works out what's different. The look comes from the website's `globals.css`. Texts are in English in the
+`src/voice.rs` works out what's different. The volumes, the noise gate, the noise reduction and the beep are in
+`crates/engine/src/desk.rs`. `overlay.html` is a second window, over the user's game, that only opens when they want it. The look comes from the website's `globals.css`. Texts are in English in the
 code and translated in `ui/locales`: a test fails if one is missing.
 
 ## The account

@@ -61,7 +61,7 @@
     self: plugin(id),
     /** Tells your pages, and plugins connected to yours. They listen with `plugin(id).on(name, listener)`. */
     emit: (name, value) => tell({ emit: name, value }),
-    /** Things the app tells you: "sounds", "playing", "hotkey" and "open". */
+    /** Things the app tells you: "sounds", "playing", "hotkey" (and "hotkey-up" when it's let go) and "open". */
     on: (name, listener) => on("stompbox", name, listener),
     /** Shows one of your pages, which gets `value` with "open". */
     openPage: (page, value) => ask("openPage", page, value),
@@ -76,8 +76,14 @@
       remove: (id) => ask("sounds.remove", id),
       /** A WAV file, as an ArrayBuffer. */
       read: (id) => ask("sounds.read", id),
-      /** For everyone, the user included. `volume` goes from 0 to 100, `pitch` is in semitones. */
-      play: (id, { volume = 100, pitch = 0 } = {}) => ask("sounds.play", id, volume, pitch),
+      /**
+       * For everyone, the user included. `volume` goes from 0 to 100, `pitch` is in semitones. With `loop` it goes on until
+       * it's stopped, with `overlap` it plays over itself, and `muteOthers` and `muteVoice` silence the rest meanwhile.
+       */
+      play: (id, { volume = 100, pitch = 0, loop = false, overlap = false, muteOthers = false, muteVoice = false } = {}) =>
+        ask("sounds.play", id, { volume, pitch, loop, overlap, muteOthers, muteVoice }),
+      /** Pauses one, or goes on with it. Paused ones are still in "playing". */
+      pause: (id) => ask("sounds.pause", id),
       /** Without an id, all of them. */
       stop: (id) => ask("sounds.stop", id),
     },

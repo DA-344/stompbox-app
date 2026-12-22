@@ -14,7 +14,7 @@ use std::{
 };
 
 use cable::{Cable, Switched};
-use engine::{Chain, Controls, Live, Pick, Running, Sound, Switches};
+use engine::{Chain, Controls, How, Live, Pick, Running, Sound, Switches};
 use plugin_host::Host;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -22,6 +22,8 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::{
     account::{Account, Request},
+    hotkeys::{self, Hotkeys, Wanted},
+    overlay,
     plugins::Plugin,
     settings::{BoardPedal, Settings},
     sounds::Sounds,
@@ -45,12 +47,14 @@ pub enum Command {
         board: Vec<BoardPedal>,
         edits: u64,
     },
-    /// Plays one of the user's sounds, from 0 to 1 loud and moved by some semitones.
-    Play {
-        id: String,
-        volume: f32,
-        pitch: f32,
-    },
+    /// One of the app's own hotkeys went down or up.
+    Hotkey(String, bool),
+    /// Beeps instead of the voice, or stops doing it.
+    Bleep(bool),
+    /// Plays one of the user's sounds.
+    Play(String, How),
+    /// Pauses one, or goes on.
+    Pause(String),
     /// Stops one, or all.
     Stop(Option<String>),
     /// Forgets what a sound was like, because it's gone.
@@ -70,6 +74,8 @@ pub struct Status {
     pub error: Option<String>,
     /// Ids of plugins that crashed.
     pub broken: Vec<String>,
+    /// Whether it beeps instead of the voice.
+    pub bleep: bool,
 }
 
 /// What the window needs to know.
@@ -121,6 +127,7 @@ impl Voice {
                     switched: None,
                     status: Status::default(),
                     retry: None,
+                    looked: Instant::now(),
                     unsaved: None,
                 };
                 worker.run(&received);
@@ -173,12 +180,18 @@ struct Worker {
     switched: Option<Switched>,
     status: Status,
     retry: Option<Instant>,
+    /// When it last looked for the headphones.
+    looked: Instant,
     unsaved: Option<Instant>,
 }
 
 impl Worker {
     fn run(mut self, commands: &Receiver<Command>) {
-        self.switches.effects.store(self.settings.effects, Relaxed);
+        self.set_hotkeys();
+        self.set_switches();
+        if self.settings.overlay {
+            overlay::show(&self.app, Some(self.settings.corner));
+        }
         if let Err(problem) = self.find_cable() {
             self.status.error = Some(problem.to_string());
         }
@@ -186,16 +199,9 @@ impl Worker {
         let mut frame = Instant::now();
         loop {
             match commands.recv_timeout(frame.saturating_duration_since(Instant::now())) {
-                Ok(Command::Change(change)) => {
-                    let mut new = self.settings.clone();
-                    change(&mut new);
-                    let board = self.settings.board.clone();
-                    self.change(new, false);
-                    if self.settings.board != board {
-                        self.board_edits.fetch_add(1, Relaxed);
-                        self.app.state::<Account>().send(Request::BoardChanged);
-                    }
-                }
+                Ok(Command::Change(change)) => drop(self.edit(change)),
+                Ok(Command::Hotkey(what, down)) => self.hotkey(&what, down),
+                Ok(Command::Bleep(on)) => self.bleep(on),
                 Ok(Command::Plugins { plugins, sounds, board, edits }) => {
                     let had = std::mem::replace(&mut self.sounds, sounds);
                     self.take_over(plugins, board, edits);
@@ -203,7 +209,12 @@ impl Worker {
                         self.start();
                     }
                 }
-                Ok(Command::Play { id, volume, pitch }) => self.play(&id, volume, pitch),
+                Ok(Command::Play(id, how)) => self.play(&id, how),
+                Ok(Command::Pause(id)) => {
+                    if let Some(running) = &mut self.running {
+                        running.player.pause(&id);
+                    }
+                }
                 Ok(Command::Stop(id)) => {
                     if let Some(running) = &mut self.running {
                         running.player.stop(id.as_deref());
@@ -222,7 +233,68 @@ impl Worker {
         self.save();
     }
 
-    fn play(&mut self, id: &str, volume: f32, pitch: f32) {
+    /// Something the user changed here. Says whether that was the board.
+    fn edit(&mut self, change: impl FnOnce(&mut Settings)) -> bool {
+        let mut new = self.settings.clone();
+        change(&mut new);
+        let board = self.settings.board.clone();
+        self.change(new, false);
+        let changed = self.settings.board != board;
+        if changed {
+            self.board_edits.fetch_add(1, Relaxed);
+            self.app.state::<Account>().send(Request::BoardChanged);
+        }
+        changed
+    }
+
+    fn set_hotkeys(&self) {
+        let wanted: Vec<_> = self.settings.hotkeys.iter().map(|(id, keys)| Wanted { id: id.clone(), keys: keys.clone() }).collect();
+        self.app.state::<Hotkeys>().set(hotkeys::APP, &wanted);
+    }
+
+    fn hotkey(&mut self, what: &str, down: bool) {
+        let what = match (what, down) {
+            ("bleep", _) => return self.bleep(down),
+            ("stop", true) => {
+                if let Some(running) = &mut self.running {
+                    running.player.stop(None);
+                }
+                return;
+            }
+            // Changes it back when the key goes up. So someone who's muted can talk while they hold it.
+            (_, _) if let Some(what) = what.strip_prefix("hold:") => what,
+            (_, true) => what,
+            (_, false) => return,
+        };
+        // The window doesn't expect the board to change by itself.
+        if self.edit(|settings| _ = settings.toggle(what)) {
+            let _ = self.app.emit("board", &self.settings.board);
+        }
+    }
+
+    fn bleep(&mut self, on: bool) {
+        self.status.bleep = on;
+        self.switches.bleep.store(on, Relaxed);
+    }
+
+    /// Everything that can change while it plays.
+    fn set_switches(&self) {
+        let (switches, settings) = (&self.switches, &self.settings);
+        switches.effects.store(settings.effects, Relaxed);
+        switches.muted.store(settings.muted, Relaxed);
+        switches.monitor.store(settings.monitor, Relaxed);
+        switches.hear_sounds.store(settings.hear_sounds, Relaxed);
+        let part = |percent: u32| percent as f32 / 100.0;
+        switches.mic.set(part(settings.volumes.mic));
+        switches.voice.set(part(settings.volumes.voice));
+        switches.sounds.set(part(settings.volumes.sounds));
+        switches.headphones.set(part(settings.volumes.headphones));
+        switches.out.set(part(settings.volumes.out));
+        switches.gate.set(settings.gate_level());
+        switches.clean.set(part(settings.clean));
+    }
+
+    fn play(&mut self, id: &str, how: How) {
         if !self.loaded.contains_key(id) {
             match self.app.state::<Sounds>().load(id) {
                 Ok(sound) => {
@@ -236,7 +308,10 @@ impl Worker {
             }
         }
         if let (Some(running), Some(sound)) = (&mut self.running, self.loaded.get(id)) {
-            running.player.play(id, sound.clone(), volume.clamp(0.0, 1.0), pitch.clamp(-24.0, 24.0));
+            let how = How { volume: how.volume.clamp(0.0, 1.0), pitch: how.pitch.clamp(-24.0, 24.0), ..how };
+            running.player.play(id, sound.clone(), how);
+            // At once, because pressing it again can mean something else.
+            self.tell_playing();
         }
     }
 
@@ -294,8 +369,8 @@ impl Worker {
         let live = Live::new(Pick::Id(&mic), Pick::Id(&cable.speaker))?;
         self.rate = live.sample_rate();
         let chain = self.chain()?;
-        self.switches.monitor.store(self.settings.monitor, Relaxed);
-        let ears = (self.settings.monitor || self.sounds).then_some(Pick::Default);
+        let headphones = self.settings.headphones.as_deref().map_or(Pick::Default, Pick::Id);
+        let ears = (self.settings.monitor || self.sounds).then_some(headphones);
         self.running = Some(live.start(chain, self.switches.clone(), ears)?);
         Ok(())
     }
@@ -316,7 +391,7 @@ impl Worker {
     fn chain(&mut self) -> Result<Chain> {
         let mut chain = Chain::default();
         self.controls.clear();
-        for item in &self.settings.board {
+        for item in self.settings.chain() {
             let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id).ok_or("a plugin is missing")?;
             let controls = Controls::new(&item.knob_values(&plugin.manifest));
             controls.set_on(item.on);
@@ -327,7 +402,7 @@ impl Worker {
     }
 
     fn turn_knobs(&self) {
-        for (item, controls) in self.settings.board.iter().zip(&self.controls) {
+        for (item, controls) in self.settings.chain().zip(&self.controls) {
             controls.set_on(item.on);
             let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id);
             for (i, value) in plugin.map(|p| item.knob_values(&p.manifest)).into_iter().flatten().enumerate() {
@@ -359,15 +434,13 @@ impl Worker {
         }
         let old = std::mem::replace(&mut self.settings, new);
         self.unsaved = Some(Instant::now());
-        self.switches.effects.store(self.settings.effects, Relaxed);
-        self.switches.muted.store(self.settings.muted, Relaxed);
+        self.set_switches();
 
-        let same_pedals = !reload && old.board.iter().map(|p| &p.id).eq(self.settings.board.iter().map(|p| &p.id));
+        let same_pedals = !reload && old.chain().map(|p| &p.id).eq(self.settings.chain().map(|p| &p.id));
         // Switching a crashed one on again gives it another chance.
         let again = same_pedals
-            && old.board.iter().zip(&self.settings.board).zip(&self.controls).any(|((old, new), c)| !old.on && new.on && c.broken());
-        self.switches.monitor.store(self.settings.monitor, Relaxed);
-        if old.mic != self.settings.mic || (old.monitor != self.settings.monitor && !self.sounds) {
+            && old.chain().zip(self.settings.chain()).zip(&self.controls).any(|((old, new), c)| !old.on && new.on && c.broken());
+        if old.mic != self.settings.mic || old.headphones != self.settings.headphones || (old.monitor != self.settings.monitor && !self.sounds) {
             self.start();
         } else if same_pedals && !again {
             self.turn_knobs();
@@ -378,6 +451,12 @@ impl Worker {
                 Ok(false) => self.start(),
                 Err(problem) => self.status.error = Some(problem.to_string()),
             }
+        }
+        if old.hotkeys != self.settings.hotkeys {
+            self.set_hotkeys();
+        }
+        if (old.overlay, old.corner) != (self.settings.overlay, self.settings.corner) {
+            overlay::show(&self.app, self.settings.overlay.then_some(self.settings.corner));
         }
         if old.default_mic != self.settings.default_mic {
             self.stand_in();
@@ -396,7 +475,7 @@ impl Worker {
         if let Some(running) = &mut self.running {
             // Shorter numbers, because they're sent as text.
             let round = |x: f32| (x * 1000.0).round() / 1000.0;
-            let levels: Vec<_> = running.levels().map(|l| [round(l.before), round(l.after)]).collect();
+            let levels: Vec<_> = running.levels().map(|l| [l.before, l.after, l.voice, l.sounds, l.headphones].map(round)).collect();
             if self.visible.load(Relaxed) && !levels.is_empty() {
                 let _ = self.app.emit("levels", levels);
             }
@@ -404,16 +483,31 @@ impl Worker {
                 self.start();
             }
         }
-        let playing = self.running.as_mut().map(|r| r.player.playing()).unwrap_or_default();
-        if playing != self.playing {
-            let _ = self.app.emit("playing", &playing);
-            self.playing = playing;
+        self.tell_playing();
+        // The headphones they chose may be back.
+        if let (Some(id), Some(running)) = (&self.settings.headphones, &self.running)
+            && !running.hears
+            && (self.settings.monitor || self.sounds)
+            && self.looked.elapsed() > RETRY
+        {
+            self.looked = Instant::now();
+            if engine::outputs().is_ok_and(|all| all.iter().any(|(other, _)| other == id)) {
+                self.start();
+            }
         }
         if self.retry.is_some_and(|at| Instant::now() >= at) {
             self.start();
         }
         if self.unsaved.is_some_and(|since| since.elapsed() > Duration::from_millis(500)) {
             self.save();
+        }
+    }
+
+    fn tell_playing(&mut self) {
+        let playing = self.running.as_mut().map(|r| r.player.playing()).unwrap_or_default();
+        if playing != self.playing {
+            let _ = self.app.emit("playing", &playing);
+            self.playing = playing;
         }
     }
 
@@ -429,7 +523,7 @@ impl Worker {
     fn tell(&mut self) {
         self.status.installed = self.cable.is_some();
         self.status.running = self.running.is_some();
-        let broken = self.settings.board.iter().zip(&self.controls).filter(|(_, c)| c.broken());
+        let broken = self.settings.chain().zip(&self.controls).filter(|(_, c)| c.broken());
         self.status.broken = broken.map(|(p, _)| p.id.clone()).collect();
 
         let mut now = self.now.lock().unwrap();

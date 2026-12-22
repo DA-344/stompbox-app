@@ -42,7 +42,14 @@ pub struct Listed {
     #[serde(default)]
     pub update_requested: bool,
     pub enabled: bool,
+    /// False for pedals that are installed, but taken off the board.
+    #[serde(default = "yes")]
+    pub on_board: bool,
     pub settings: BTreeMap<String, f32>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// One version of a plugin. The hashes are None for what it doesn't have.
@@ -88,7 +95,7 @@ impl Listed {
 /// The pedals on the user's board, in order.
 pub fn board(plugins: &[Listed], here: &[Version]) -> Vec<BoardPedal> {
     let pedals = plugins.iter().filter(|p| p.installed && here.iter().any(|h| h.id() == p.id() && h.sha256.is_some()));
-    pedals.map(|p| BoardPedal { id: p.id().to_owned(), on: p.enabled, knobs: p.settings.clone() }).collect()
+    pedals.map(|p| BoardPedal { id: p.id().to_owned(), on: p.enabled, on_board: p.on_board, knobs: p.settings.clone() }).collect()
 }
 
 /// What to do so this PC has what the account has.
@@ -202,7 +209,7 @@ fn is_hash(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn hash(code: &[u8]) -> String {
+pub fn hash(code: &[u8]) -> String {
     Sha256::digest(code).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -225,7 +232,7 @@ mod tests {
     }
 
     fn listed(newest: Version, on_pc: bool) -> Listed {
-        Listed { newest, installed: true, on_pc, version: None, update_requested: false, enabled: true, settings: BTreeMap::new() }
+        Listed { newest, installed: true, on_pc, version: None, update_requested: false, enabled: true, on_board: true, settings: BTreeMap::new() }
     }
 
     fn ids(set: impl IntoIterator<Item = String>) -> Vec<String> {
@@ -308,7 +315,7 @@ mod tests {
         let pedal = Version { sha256: Some("x".into()), ..version("robot", "1.0.0", &[]) };
         let on = Listed { enabled: false, settings: [("tone".into(), 50.0)].into(), ..listed(pedal.clone(), true) };
         let list = [on.clone(), listed(version("page", "1.0.0", &[]), true), listed(Version { manifest: serde_json::json!({ "id": "away" }), ..pedal.clone() }, true)];
-        let expected = [BoardPedal { id: "robot".into(), on: false, knobs: [("tone".into(), 50.0)].into() }];
+        let expected = [BoardPedal { id: "robot".into(), on: false, on_board: true, knobs: [("tone".into(), 50.0)].into() }];
         assert_eq!(board(&list, &[pedal, version("page", "1.0.0", &[])]), expected);
         assert_eq!(board(&[Listed { installed: false, ..on }], &[]), []);
     }

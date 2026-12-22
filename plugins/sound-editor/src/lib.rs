@@ -1,1 +1,1 @@
-//! Not written yet. What it should do is in `plugin.json`.
+//! Everything it does is in `pages/`: `edit.js` changes the sound, `editor.html` is its page.

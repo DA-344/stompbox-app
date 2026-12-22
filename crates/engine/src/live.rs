@@ -13,13 +13,23 @@ use cpal::{
 };
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 
-use crate::{Chain, sounds::{self, Player}};
+use crate::{
+    Chain, Level, Switches,
+    desk::Desk,
+    sounds::{self, Player},
+};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 /// Windows' id and the name of every microphone.
 pub fn microphones() -> Result<Vec<(String, String)>> {
     let all = cpal::default_host().input_devices()?;
+    Ok(all.filter_map(|d| Some((d.id().ok()?.id().to_owned(), name(&d)))).collect())
+}
+
+/// The same for everything that plays sound.
+pub fn outputs() -> Result<Vec<(String, String)>> {
+    let all = cpal::default_host().output_devices()?;
     Ok(all.filter_map(|d| Some((d.id().ok()?.id().to_owned(), name(&d)))).collect())
 }
 
@@ -114,15 +124,16 @@ impl Live {
             device.and_then(|device| play_into(&device, rate, failed())).map_err(|e| eprintln!("Can't play sounds here: {e}")).ok()
         });
         let (ears, mut ears_ready) = ears.unzip();
-        let (player, mut mixer) = sounds::player(rate as u32);
+        let (player, mixer) = sounds::player(rate as u32);
+        let most = rate / LEVELS_PER_SECOND;
+        let mut desk = Desk::new(rate as u32, mixer, &switches, most);
 
         let (new_chains, mut incoming) = RingBuffer::<Chain>::new(CHAINS);
         let (mut outgoing, old_chains) = RingBuffer::new(CHAINS);
         let (mut measured, levels) = RingBuffer::new(LEVELS_PER_SECOND * 2);
 
         let mic_channels = self.mic_config.channels as usize;
-        let mut mono = Vec::with_capacity(rate);
-        let mut sounds = vec![0.0; rate];
+        let mut mono = Vec::with_capacity(most);
         let input = self.mic.build_input_stream(
             self.mic_config,
             move |data: &[f32], _: &_| {
@@ -132,28 +143,16 @@ impl Live {
                 {
                     let _ = outgoing.push(mem::replace(&mut chain, new));
                 }
-                for part in data.chunks(rate / LEVELS_PER_SECOND * mic_channels) {
+                for part in data.chunks(most * mic_channels) {
                     mono.clear();
                     mono.extend(part.chunks(mic_channels).map(|frame| frame.iter().sum::<f32>() / mic_channels as f32));
-                    let before = loudest(&mono);
-                    if switches.effects.load(Relaxed) {
-                        chain.process(&mut mono);
-                    }
-                    let sounds = &mut sounds[..mono.len()];
-                    mixer.fill(sounds);
+                    let (level, own) = desk.process(&mut mono, &mut chain, &switches);
                     // When an output has stopped listening there's no room. Those samples are dropped.
                     if let Some(ears) = &mut ears_ready {
-                        let own = if switches.monitor.load(Relaxed) { 1.0 } else { 0.0 };
-                        for (voice, sound) in mono.iter().zip(&*sounds) {
-                            let _ = ears.push((voice * own + sound).clamp(-1.0, 1.0));
-                        }
+                        own.iter().for_each(|sample| _ = ears.push(*sample));
                     }
-                    let sent = if switches.muted.load(Relaxed) { 0.0 } else { 1.0 };
-                    for (voice, sound) in mono.iter_mut().zip(&*sounds) {
-                        *voice = ((*voice + sound) * sent).clamp(-1.0, 1.0);
-                        let _ = ready.push(*voice);
-                    }
-                    let _ = measured.push(Level { before, after: loudest(&mono) });
+                    mono.iter().for_each(|sample| _ = ready.push(*sample));
+                    let _ = measured.push(level);
                 }
             },
             failed(),
@@ -162,7 +161,8 @@ impl Live {
         for stream in [Some(&input), Some(&output), ears.as_ref()].into_iter().flatten() {
             stream.play()?;
         }
-        Ok(Running { _streams: (input, output, ears), new_chains, old_chains, levels, lost, player })
+        let hears = ears.is_some();
+        Ok(Running { _streams: (input, output, ears), hears, new_chains, old_chains, levels, lost, player })
     }
 }
 
@@ -177,36 +177,10 @@ fn play_into(out: &Device, rate: usize, failed: impl FnMut(cpal::Error) + Send +
     Ok((out.build_output_stream(config, play, failed, None)?, ready))
 }
 
-fn loudest(samples: &[f32]) -> f32 {
-    samples.iter().fold(0.0, |most, sample| most.max(sample.abs()))
-}
-
 /// How many times a second the voice is measured.
 pub const LEVELS_PER_SECOND: usize = 200;
 /// How many changes of pedals can be waiting.
 const CHAINS: usize = 4;
-
-/// How loud the voice was for a moment, from 0 to 1, before and after the pedals.
-#[derive(Clone, Copy)]
-pub struct Level {
-    pub before: f32,
-    pub after: f32,
-}
-
-/// Can be changed from anywhere while it plays.
-pub struct Switches {
-    pub effects: AtomicBool,
-    /// Nobody else hears anything, sounds included.
-    pub muted: AtomicBool,
-    /// The user hears their own voice.
-    pub monitor: AtomicBool,
-}
-
-impl Default for Switches {
-    fn default() -> Self {
-        Self { effects: true.into(), muted: false.into(), monitor: false.into() }
-    }
-}
 
 /// A voice on its way. Stops when dropped.
 pub struct Running {
@@ -214,6 +188,8 @@ pub struct Running {
     new_chains: Producer<Chain>,
     old_chains: Consumer<Chain>,
     levels: Consumer<Level>,
+    /// Whether the user hears anything. Not when their headphones are gone.
+    pub hears: bool,
     lost: Arc<AtomicBool>,
     pub player: Player,
 }

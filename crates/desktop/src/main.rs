@@ -1,19 +1,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod details;
 mod hotkeys;
 mod key;
+mod overlay;
 mod pages;
 mod plugins;
 mod settings;
 mod site;
 mod sounds;
 mod tray;
+mod updates;
 mod voice;
 
 use std::{fs, path::PathBuf, sync::atomic::Ordering::Relaxed};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
@@ -23,6 +26,7 @@ use hotkeys::{Hotkeys, Wanted};
 use pages::Served;
 use settings::Settings;
 use sounds::{Sound, Sounds};
+use updates::Updates;
 use voice::{Command, Now, Voice};
 
 /// How Windows starts it by itself.
@@ -47,7 +51,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![BY_WINDOWS])))
         .invoke_handler(tauri::generate_handler![load, update, microphones, add_microphone, ask, translate, sounds, add_sound,
-            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, stop_sound, set_hotkeys, typing, plugin_data, save_plugin_data])
+            change_sound, remove_sound, read_sound, uploaded_sound, play_sound, pause_sound, stop_sound, bleep, outputs, set_hotkeys, typing, plugin_data, save_plugin_data, install_update, cancel_update, details])
         .manage(Served::default())
         .register_uri_scheme_protocol("plugin", |context, request| context.app_handle().state::<Served>().answer(&request))
         .setup(move |app| {
@@ -60,12 +64,17 @@ fn main() {
             app.manage(Sounds::open(folder.join("sounds")));
             app.manage(PluginData(folder.join("plugin-data")));
             let handle = app.handle().clone();
-            app.manage(Hotkeys::start(move |plugin, id| {
-                let _ = handle.emit("hotkey", json!({ "plugin": plugin, "id": id }));
+            app.manage(Hotkeys::start(move |plugin, id, down| {
+                if plugin == hotkeys::APP {
+                    handle.state::<Voice>().send(Command::Hotkey(id.to_owned(), down));
+                } else {
+                    let _ = handle.emit("hotkey", json!({ "plugin": plugin, "id": id, "down": down }));
+                }
             }));
             let file = folder.join("settings.json");
             let unsent = known.differs(&Settings::load(&file).checked(&plugins), &plugins);
             app.manage(Voice::start(app.handle().clone(), file, plugins, known.has_sounds()));
+            app.manage(Updates::start(app.handle().clone(), folder.clone()));
             app.manage(Account::start(app.handle().clone(), folder, known, unsent));
             tray::create(app)?;
             if !(first == BY_WINDOWS && app.state::<Voice>().now().settings.start_hidden) {
@@ -74,14 +83,21 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // The overlay isn't a window to the user.
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::Focused(true) = event {
                 // Back from the website, perhaps.
                 window.state::<Account>().send(Request::Refresh);
+                window.state::<Updates>().look();
             }
             let voice = window.state::<Voice>();
-            if let WindowEvent::CloseRequested { api, .. } = event
-                && voice.now().settings.keep_running
-            {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if !voice.now().settings.keep_running {
+                    // The overlay would keep it open.
+                    return window.app_handle().exit(0);
+                }
                 api.prevent_close();
                 voice.visible.store(false, Relaxed);
                 let _ = window.hide();
@@ -93,6 +109,7 @@ fn main() {
             // Also when Windows shuts down.
             if let RunEvent::Exit = event {
                 app.state::<Voice>().quit();
+                app.state::<Updates>().finish();
             }
         });
 }
@@ -109,13 +126,14 @@ fn show_window(app: &AppHandle) {
 #[derive(Serialize)]
 struct Everything {
     account: Shown,
+    app: updates::Shown,
     #[serde(flatten)]
     now: Now,
 }
 
 #[tauri::command]
-fn load(voice: State<Voice>, account: State<Account>) -> Everything {
-    Everything { account: account.shown(), now: voice.now() }
+fn load(voice: State<Voice>, account: State<Account>, updates: State<Updates>) -> Everything {
+    Everything { account: account.shown(), app: updates.shown(), now: voice.now() }
 }
 
 #[tauri::command]
@@ -123,11 +141,36 @@ fn update(voice: State<Voice>, settings: Settings) {
     voice.change(|now| *now = settings);
 }
 
+/// What helps to find out what's wrong.
+#[tauri::command(async)]
+fn details(voice: State<Voice>, account: State<Account>, updates: State<Updates>) -> String {
+    details::text(&updates.shown(), &voice.now(), &account.shown())
+}
+
+/// Closes the app, and opens the new version.
+#[tauri::command]
+fn install_update(updates: State<Updates>) {
+    updates.install();
+}
+
+#[tauri::command]
+fn cancel_update(updates: State<Updates>) {
+    updates.cancel();
+}
+
 /// Ids and names, without Stompbox itself.
 #[tauri::command(async)]
 fn microphones() -> Result<Vec<(String, String)>, String> {
     let own = cable::find().map_err(|e| e.to_string())?.map(|cable| cable.mic);
     let all = engine::microphones().map_err(|e| e.to_string())?;
+    Ok(all.into_iter().filter(|(id, _)| Some(id) != own.as_ref()).collect())
+}
+
+/// Where the user can hear themselves. Without Stompbox itself.
+#[tauri::command(async)]
+fn outputs() -> Result<Vec<(String, String)>, String> {
+    let own = cable::find().map_err(|e| e.to_string())?.map(|cable| cable.speaker);
+    let all = engine::outputs().map_err(|e| e.to_string())?;
     Ok(all.into_iter().filter(|(id, _)| Some(id) != own.as_ref()).collect())
 }
 
@@ -237,8 +280,31 @@ fn uploaded_sound(id: &str) -> Answer<tauri::ipc::Response> {
 }
 
 #[tauri::command]
-fn play_sound(voice: State<Voice>, id: String, volume: f32, pitch: f32) {
-    voice.send(Command::Play { id, volume, pitch });
+fn play_sound(voice: State<Voice>, id: String, how: HowToPlay) {
+    let HowToPlay { volume, pitch, looped, overlap, mute_others, mute_voice } = how;
+    voice.send(Command::Play(id, engine::How { volume, pitch, looped, overlap, mute_others, mute_voice }));
+}
+
+/// The engine's `How`, as the window writes it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HowToPlay {
+    volume: f32,
+    pitch: f32,
+    looped: bool,
+    overlap: bool,
+    mute_others: bool,
+    mute_voice: bool,
+}
+
+#[tauri::command]
+fn pause_sound(voice: State<Voice>, id: String) {
+    voice.send(Command::Pause(id));
+}
+
+#[tauri::command]
+fn bleep(voice: State<Voice>, on: bool) {
+    voice.send(Command::Bleep(on));
 }
 
 #[tauri::command]

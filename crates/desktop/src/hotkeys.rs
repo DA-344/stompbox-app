@@ -14,6 +14,9 @@ use std::{
 use serde::Deserialize;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, MAPVK_VSC_TO_VK_EX, MapVirtualKeyW};
 
+/// Whose hotkeys are the app's own. No plugin has an empty id.
+pub const APP: &str = "";
+
 const LOOK_EVERY: Duration = Duration::from_millis(8);
 
 /// Like "Ctrl+Shift+1", as the website writes them too.
@@ -40,8 +43,8 @@ pub struct Hotkeys {
 }
 
 impl Hotkeys {
-    /// `pressed` gets the plugin and the id it gave the hotkey.
-    pub fn start(pressed: impl Fn(&str, &str) + Send + 'static) -> Self {
+    /// `changed` gets the plugin, the id it gave the hotkey, and whether the key went down or up.
+    pub fn start(changed: impl Fn(&str, &str, bool) + Send + 'static) -> Self {
         let all = Arc::new(Mutex::new(Vec::<Hotkey>::new()));
         let typing = Arc::new(AtomicBool::new(false));
         let (wake, woken) = channel();
@@ -50,9 +53,12 @@ impl Hotkeys {
             // Sleeps until there are hotkeys.
             while woken.recv().is_ok() {
                 let mut down = Vec::new();
+                // Those that went down and have to go up, even if they're changed or someone types meanwhile.
+                let mut held_down: Vec<Hotkey> = Vec::new();
                 loop {
                     let hotkeys = shared.lock().unwrap().clone();
                     if hotkeys.is_empty() {
+                        held_down.iter().for_each(|h| changed(&h.plugin, &h.id, false));
                         break;
                     }
                     let held = [0x11, 0x12, 0x10].map(|key| look(key).0);
@@ -73,8 +79,18 @@ impl Hotkeys {
                     }
                     down = now;
                     if !quiet.load(Relaxed) {
-                        new.iter().filter_map(|key| meant(&hotkeys, *key, held)).for_each(|h| pressed(&h.plugin, &h.id));
+                        for hotkey in new.iter().filter_map(|key| meant(&hotkeys, *key, held)) {
+                            changed(&hotkey.plugin, &hotkey.id, true);
+                            held_down.push(hotkey.clone());
+                        }
                     }
+                    held_down.retain(|hotkey| {
+                        let still = look(hotkey.key).0;
+                        if !still {
+                            changed(&hotkey.plugin, &hotkey.id, false);
+                        }
+                        still
+                    });
                     thread::sleep(LOOK_EVERY);
                 }
             }
@@ -95,8 +111,9 @@ impl Hotkeys {
         let _ = self.wake.send(());
     }
 
+    /// Forgets those of all plugins.
     pub fn clear(&self) {
-        self.all.lock().unwrap().clear();
+        self.all.lock().unwrap().retain(|hotkey| hotkey.plugin == APP);
     }
 }
 
