@@ -1,0 +1,12 @@
+[package]
+name = "plugin-alien"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib is what the app loads, rlib is for tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+plugin-sdk.workspace = true
