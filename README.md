@@ -35,6 +35,13 @@ the next time it starts. Uninstalling the app, or `remove-mic`, uninstalls the d
 
     cargo test -p cable -- --ignored --test-threads 1        # tests it for real, once installed
 
+## Releasing a version
+
+Change `version` in `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, and push to `master`. Once the tests pass, CI
+makes a GitHub release with the installer and the portable exe, and the website's download page offers it within a minute.
+Older ones stay available there. Changes without a new version only reach people through the next one, except plugins,
+which the app downloads by itself.
+
 ## The window
 
 `crates/desktop/ui` is plain HTML, CSS and JavaScript, with no build step. It sends all settings back after every change, and

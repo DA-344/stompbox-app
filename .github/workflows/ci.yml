@@ -24,6 +24,8 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          # Most of it is still good after a new version or library.
+          restore-keys: ${{ runner.os }}-
       - run: rustup target add wasm32-unknown-unknown
       # Includes checking that every plugin is valid and none need each other in a loop, and running Robot in the sandbox.
       - run: cargo test --workspace
@@ -49,3 +51,47 @@ jobs:
           git add .
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Plugins from ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" built
+
+  # A version in Cargo.toml that has no release yet gets one, which the website then offers.
+  version:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.find.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"/\1/p' Cargo.toml | head -n 1)
+          [ -n "$version" ] || { echo "Cargo.toml has no version like 1.2.3"; exit 1; }
+          gh release list --limit 1000 --json tagName -q '.[].tagName' > tags
+          if grep -qxF "v$version" tags; then echo "$version is already out"; else echo "new=$version" >> "$GITHUB_OUTPUT"; fi
+
+  release:
+    if: needs.version.outputs.new != ''
+    needs: [version, test]
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    concurrency: release
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: crates/desktop
+        run: npx -y @tauri-apps/cli@2 build
+      # The website finds the files by how their names end.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp "target/release/bundle/nsis/Stompbox_${VERSION}_x64-setup.exe" "out/Stompbox-$VERSION-setup.exe"
+          cp target/release/stompbox-desktop.exe "out/Stompbox-$VERSION-portable.exe"
+          cat crates/cable/driver/LICENSE crates/cable/driver/THIRD_PARTY_NOTICES.md > out/driver-licenses.txt
+          gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Stompbox $VERSION" --generate-notes
