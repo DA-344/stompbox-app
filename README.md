@@ -38,7 +38,8 @@ the next time it starts. Uninstalling the app, or `remove-mic`, uninstalls the d
 
 ## Releasing a version
 
-Change `version` in `Cargo.toml`, run `cargo check` so `Cargo.lock` follows, and push to `master`. Once the tests pass, CI
+Change `version` in `Cargo.toml`, tell what's new at the top of `crates/desktop/ui/changelog.json` in every language (the app
+shows it after updating, the website at `/changelog`, and a test fails without it), run `cargo check` so `Cargo.lock` follows, and push to `master`. Once the tests pass, CI
 makes a GitHub release with the installer and the portable exe, and the website's download page offers it within a minute.
 Older ones stay available there. Changes without a new version only reach people through the next one, except plugins,
 which the app downloads by itself.
@@ -49,6 +50,14 @@ installer, and the portable one replaces its own file. Each version is tried onl
 build two debug installers with STOMPBOX_SITE set and a `--config` that gives them another `productName`,
 `mainBinaryName`, `identifier` and `version`, and no `installerHooks`, so they leave the real app and its microphone alone. Give them
 another LOCALAPPDATA too, or they put back the default microphone while the real app is using it.
+
+### Signing
+
+Antivirus programs distrust apps that nobody signed. CI signs the app, its uninstaller and the installer with
+`.github/sign.ps1` when the repo has the variable `SIGN_CERT`, the thumbprint of a code signing certificate. Until then it
+warns and releases them unsigned. The certificate has to come from an authority Windows trusts: one made by ourselves
+changes nothing for other people. Those keep the key in their cloud, so CI also needs a step before the build that logs in
+to the one that's bought.
 
 ## The window
 

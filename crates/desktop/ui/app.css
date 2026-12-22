@@ -222,6 +222,10 @@ dialog > div { display: grid; gap: 14px; }
 dialog p { color: var(--text-2); }
 dialog ul { list-style: none; display: grid; gap: 12px; max-height: 45vh; overflow-y: auto; }
 dialog li { display: grid; grid-template-columns: 34px 1fr; gap: 0 14px; align-items: center; }
+.changes { display: grid; gap: 14px; max-height: 50vh; overflow-y: auto; scrollbar-color: var(--surface-4) transparent; }
+.changes h3 { margin: 6px 0 -6px; }
+dialog .changes ul { list-style: disc; max-height: none; overflow: visible; padding-left: 1.2em; gap: 8px; }
+dialog .changes li { display: list-item; color: var(--text-2); }
 dialog .settings { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 dialog .settings > div { justify-items: start; }
 dialog li b { font-weight: 500; }

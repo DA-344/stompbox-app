@@ -50,6 +50,10 @@ pub struct Settings {
     pub start_hidden: bool,
     /// Whether a new version installs itself when the app opens.
     pub auto_update: bool,
+    /// Whether the window tells what's new after an update.
+    pub show_changelog: bool,
+    /// The version whose news they've seen. Empty if it was one from before there were any.
+    pub last_version: String,
     /// Whether something shows over games, and where.
     pub overlay: bool,
     pub corner: Corner,
@@ -152,6 +156,8 @@ impl Default for Settings {
             autostart: false,
             start_hidden: true,
             auto_update: true,
+            show_changelog: true,
+            last_version: String::new(),
             overlay: false,
             corner: Corner::default(),
             one_voice: true,
@@ -164,8 +170,10 @@ impl Default for Settings {
 impl Settings {
     pub fn load(file: &Path) -> Self {
         let saved = fs::read(file).ok().and_then(|json| serde_json::from_slice(&json).ok());
+        // Nothing is new to someone who just got the app.
+        let first = || Self { last_version: env!("CARGO_PKG_VERSION").into(), ..Self::default() };
         // Opening the app muted, or with your own voice in your ears, would be a surprise.
-        Self { muted: false, monitor: false, ..saved.unwrap_or_default() }
+        Self { muted: false, monitor: false, ..saved.unwrap_or_else(first) }
     }
 
     pub fn save(&self, file: &Path) -> io::Result<()> {
@@ -343,7 +351,7 @@ mod tests {
         settings.save(&file).unwrap();
         assert_eq!(Settings::load(&file), Settings { default_mic: false, ..Default::default() });
         fs::write(&file, "{ broken").unwrap();
-        assert_eq!(Settings::load(&file), Settings::default());
+        assert_eq!(Settings::load(&file), Settings { last_version: env!("CARGO_PKG_VERSION").into(), ..Default::default() });
         fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
 

@@ -429,4 +429,22 @@ mod tests {
             assert!(old.is_empty(), "{} has texts nobody uses: {old:?}", file.display());
         }
     }
+
+    #[test]
+    fn this_version_has_its_changes_in_every_language() {
+        #[derive(serde::Deserialize)]
+        struct Version {
+            version: String,
+            changes: BTreeMap<String, Vec<String>>,
+        }
+        let log: Vec<Version> = serde_json::from_str(include_str!("../ui/changelog.json")).unwrap();
+        assert_eq!(log[0].version, env!("CARGO_PKG_VERSION"), "ui/changelog.json starts with another version");
+        let mut languages: Vec<_> = fs::read_dir("ui/locales").unwrap().map(|file| file.unwrap().path().file_stem().unwrap().to_str().unwrap().to_owned()).collect();
+        languages.push("en".into());
+        languages.sort();
+        for Version { version, changes } in &log {
+            assert_eq!(changes.keys().collect::<Vec<_>>(), languages.iter().collect::<Vec<_>>(), "{version}");
+            assert!(changes.values().all(|points| !points.is_empty() && points.len() == changes["en"].len()), "{version}");
+        }
+    }
 }

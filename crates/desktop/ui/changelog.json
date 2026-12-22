@@ -1,0 +1,334 @@
+[
+  {
+    "version": "0.8.1",
+    "changes": {
+      "en": [
+        "After an update, this window tells you what's new. You can turn it off in Settings.",
+        "The changes of every version are on the website too."
+      ],
+      "es": [
+        "Después de actualizar, esta ventana te cuenta lo nuevo. Puedes desactivarla en Ajustes.",
+        "Los cambios de todas las versiones también están en la web."
+      ],
+      "ca": [
+        "Després d'actualitzar, aquesta finestra t'explica les novetats. La pots desactivar a la configuració.",
+        "Els canvis de totes les versions també són al web."
+      ],
+      "fr": [
+        "Après une mise à jour, cette fenêtre vous présente les nouveautés. Vous pouvez la désactiver dans les réglages.",
+        "Les changements de toutes les versions sont aussi sur le site."
+      ],
+      "de": [
+        "Nach einem Update zeigt dir dieses Fenster, was neu ist. In den Einstellungen kannst du es abschalten.",
+        "Die Änderungen aller Versionen stehen auch auf der Website."
+      ],
+      "it": [
+        "Dopo un aggiornamento, questa finestra ti racconta le novità. Puoi disattivarla nelle impostazioni.",
+        "Le modifiche di tutte le versioni sono anche sul sito."
+      ],
+      "pt-BR": [
+        "Depois de atualizar, esta janela conta as novidades. Você pode desativá-la nas configurações.",
+        "As mudanças de todas as versões também estão no site."
+      ]
+    }
+  },
+  {
+    "version": "0.8.0",
+    "changes": {
+      "en": [
+        "Your sounds and other programs can have their own effects, apart from your voice's.",
+        "The board is made of blocks and cables. Drag a block by its six dots, or pull a cable out to cut its sound.",
+        "Soundboard 1.2 finds sounds on the internet and saves them on your PC."
+      ],
+      "es": [
+        "Tus sonidos y otros programas pueden tener sus propios efectos, aparte de los de tu voz.",
+        "La pedalera ahora es de bloques y cables. Arrastra un bloque por sus seis puntos, o saca un cable para cortar su sonido.",
+        "Soundboard 1.2 busca sonidos en internet y los guarda en tu PC."
+      ],
+      "ca": [
+        "Els teus sons i altres programes poden tenir els seus propis efectes, a part dels de la teva veu.",
+        "La pedalera ara és de blocs i cables. Arrossega un bloc pels sis punts, o treu un cable per tallar-ne el so.",
+        "Soundboard 1.2 cerca sons a internet i els desa al teu PC."
+      ],
+      "fr": [
+        "Vos sons et les autres programmes peuvent avoir leurs propres effets, séparés de ceux de votre voix.",
+        "Le pedalboard est fait de blocs et de câbles. Faites glisser un bloc par ses six points, ou débranchez un câble pour couper le son.",
+        "Soundboard 1.2 cherche des sons en ligne et les enregistre sur votre PC."
+      ],
+      "de": [
+        "Deine Sounds und andere Programme können eigene Effekte haben, getrennt von deiner Stimme.",
+        "Das Pedalboard besteht jetzt aus Blöcken und Kabeln. Zieh einen Block an seinen sechs Punkten, oder zieh ein Kabel heraus, um den Ton zu trennen.",
+        "Soundboard 1.2 findet Sounds im Internet und speichert sie auf deinem PC."
+      ],
+      "it": [
+        "I tuoi suoni e gli altri programmi possono avere i propri effetti, separati da quelli della tua voce.",
+        "La pedaliera ora è fatta di blocchi e cavi. Trascina un blocco dai suoi sei punti, o stacca un cavo per tagliare il suono.",
+        "Soundboard 1.2 cerca suoni online e li salva sul tuo PC."
+      ],
+      "pt-BR": [
+        "Seus sons e outros programas podem ter os próprios efeitos, separados dos da sua voz.",
+        "A pedaleira agora é feita de blocos e cabos. Arraste um bloco pelos seis pontos, ou tire um cabo para cortar o som.",
+        "O Soundboard 1.2 busca sons na internet e salva no seu PC."
+      ]
+    }
+  },
+  {
+    "version": "0.7.0",
+    "changes": {
+      "en": [
+        "One voice at a time: choosing one takes off the last.",
+        "A button and a hotkey for a random voice.",
+        "14 new voices, from Alien and Helium to Demon and Autotune."
+      ],
+      "es": [
+        "Las voces van de una en una: al elegir una se quita la anterior.",
+        "Un botón y un atajo para una voz aleatoria.",
+        "14 voces nuevas, desde Alien y Helium hasta Demon y Autotune."
+      ],
+      "ca": [
+        "Les veus van d'una en una: en triar-ne una es treu l'anterior.",
+        "Un botó i una drecera per a una veu aleatòria.",
+        "14 veus noves, des d'Alien i Helium fins a Demon i Autotune."
+      ],
+      "fr": [
+        "Une voix à la fois : en choisir une retire la précédente.",
+        "Un bouton et un raccourci pour une voix au hasard.",
+        "14 nouvelles voix, d'Alien et Helium à Demon et Autotune."
+      ],
+      "de": [
+        "Eine Stimme nach der anderen: Wählst du eine, verschwindet die vorige.",
+        "Ein Knopf und ein Tastenkürzel für eine zufällige Stimme.",
+        "14 neue Stimmen, von Alien und Helium bis Demon und Autotune."
+      ],
+      "it": [
+        "Una voce alla volta: sceglierne una toglie la precedente.",
+        "Un pulsante e una scorciatoia per una voce casuale.",
+        "14 nuove voci, da Alien e Helium a Demon e Autotune."
+      ],
+      "pt-BR": [
+        "Uma voz de cada vez: ao escolher uma, a anterior sai.",
+        "Um botão e um atalho para uma voz aleatória.",
+        "14 vozes novas, de Alien e Helium a Demon e Autotune."
+      ]
+    }
+  },
+  {
+    "version": "0.6.0",
+    "changes": {
+      "en": [
+        "With the Share sound plugin, others can hear a program or your whole desktop.",
+        "Each voice's hotkeys are in its own settings."
+      ],
+      "es": [
+        "Con el plugin Share sound, los demás pueden oír un programa o todo tu escritorio.",
+        "Los atajos de cada voz están en sus propios ajustes."
+      ],
+      "ca": [
+        "Amb el plugin Share sound, els altres poden sentir un programa o tot el teu escriptori.",
+        "Les dreceres de cada veu són a la seva pròpia configuració."
+      ],
+      "fr": [
+        "Avec le plugin Share sound, les autres peuvent entendre un programme ou tout votre bureau.",
+        "Les raccourcis de chaque voix sont dans ses propres réglages."
+      ],
+      "de": [
+        "Mit dem Plugin Share sound hören die anderen ein Programm oder deinen ganzen Desktop.",
+        "Die Tastenkürzel jeder Stimme stehen in ihren eigenen Einstellungen."
+      ],
+      "it": [
+        "Con il plugin Share sound, gli altri possono sentire un programma o tutto il tuo desktop.",
+        "Le scorciatoie di ogni voce sono nelle sue impostazioni."
+      ],
+      "pt-BR": [
+        "Com o plugin Share sound, os outros podem ouvir um programa ou toda a sua área de trabalho.",
+        "Os atalhos de cada voz ficam nas configurações dela."
+      ]
+    }
+  },
+  {
+    "version": "0.5.0",
+    "changes": {
+      "en": [
+        "A new look, with a side bar and the main controls always at hand.",
+        "A mixer, noise reduction and a noise gate.",
+        "Hotkeys that only work while you hold them, and a beep to cover what you say.",
+        "Your voice and sounds can show over your game."
+      ],
+      "es": [
+        "Nuevo aspecto, con una barra lateral y los controles principales siempre a mano.",
+        "Mezclador, reducción de ruido y puerta de ruido.",
+        "Atajos que solo actúan mientras los mantienes pulsados, y un pitido para tapar lo que dices.",
+        "Tu voz y tus sonidos se pueden ver encima del juego."
+      ],
+      "ca": [
+        "Nou aspecte, amb una barra lateral i els controls principals sempre a mà.",
+        "Mesclador, reducció de soroll i porta de soroll.",
+        "Dreceres que només actuen mentre les mantens premudes, i un xiulet per tapar el que dius.",
+        "La teva veu i els teus sons es poden veure damunt del joc."
+      ],
+      "fr": [
+        "Une nouvelle présentation, avec une barre latérale et les commandes principales toujours à portée de main.",
+        "Une table de mixage, une réduction de bruit et un noise gate.",
+        "Des raccourcis actifs seulement tant que vous les maintenez, et un bip pour couvrir ce que vous dites.",
+        "Votre voix et vos sons peuvent s'afficher par-dessus votre jeu."
+      ],
+      "de": [
+        "Ein neues Aussehen, mit Seitenleiste und den wichtigsten Reglern immer zur Hand.",
+        "Ein Mischpult, Rauschunterdrückung und ein Noise Gate.",
+        "Tastenkürzel, die nur wirken, solange du sie hältst, und ein Piepton, der überdeckt, was du sagst.",
+        "Deine Stimme und Sounds lassen sich über dem Spiel anzeigen."
+      ],
+      "it": [
+        "Un nuovo aspetto, con una barra laterale e i controlli principali sempre a portata di mano.",
+        "Un mixer, riduzione del rumore e noise gate.",
+        "Scorciatoie attive solo mentre le tieni premute, e un bip per coprire ciò che dici.",
+        "La tua voce e i tuoi suoni possono apparire sopra il gioco."
+      ],
+      "pt-BR": [
+        "Visual novo, com uma barra lateral e os controles principais sempre à mão.",
+        "Um mixer, redução de ruído e noise gate.",
+        "Atalhos que só funcionam enquanto você segura, e um bipe para cobrir o que você diz.",
+        "Sua voz e seus sons podem aparecer por cima do jogo."
+      ]
+    }
+  },
+  {
+    "version": "0.4.0",
+    "changes": {
+      "en": [
+        "Take a pedal off the board without uninstalling it.",
+        "Hotkeys to switch pedals on and off.",
+        "Settings has the details to send when something fails."
+      ],
+      "es": [
+        "Quita un pedal de la pedalera sin desinstalarlo.",
+        "Atajos para encender y apagar pedales.",
+        "En Ajustes están los detalles que hay que enviar si algo falla."
+      ],
+      "ca": [
+        "Treu un pedal de la pedalera sense desinstal·lar-lo.",
+        "Dreceres per encendre i apagar pedals.",
+        "A la configuració hi ha els detalls que cal enviar si alguna cosa falla."
+      ],
+      "fr": [
+        "Retirez une pédale du pedalboard sans la désinstaller.",
+        "Des raccourcis pour allumer et éteindre les pédales.",
+        "Les réglages contiennent les détails à envoyer en cas de problème."
+      ],
+      "de": [
+        "Nimm ein Pedal vom Board, ohne es zu deinstallieren.",
+        "Tastenkürzel zum Ein- und Ausschalten der Pedale.",
+        "In den Einstellungen stehen die Details, die du bei einem Problem schicken kannst."
+      ],
+      "it": [
+        "Togli un pedale dalla pedaliera senza disinstallarlo.",
+        "Scorciatoie per accendere e spegnere i pedali.",
+        "Nelle impostazioni ci sono i dettagli da inviare se qualcosa non va."
+      ],
+      "pt-BR": [
+        "Tire um pedal da pedaleira sem desinstalar.",
+        "Atalhos para ligar e desligar pedais.",
+        "As configurações têm os detalhes para enviar quando algo falha."
+      ]
+    }
+  },
+  {
+    "version": "0.3.0",
+    "changes": {
+      "en": [
+        "Stompbox updates itself, when it opens or when you choose."
+      ],
+      "es": [
+        "Stompbox se actualiza solo, al abrirse o cuando tú quieras."
+      ],
+      "ca": [
+        "Stompbox s'actualitza sol, en obrir-se o quan tu vulguis."
+      ],
+      "fr": [
+        "Stompbox se met à jour tout seul, à l'ouverture ou quand vous le voulez."
+      ],
+      "de": [
+        "Stompbox aktualisiert sich selbst, beim Öffnen oder wann du willst."
+      ],
+      "it": [
+        "Stompbox si aggiorna da solo, all'apertura o quando vuoi tu."
+      ],
+      "pt-BR": [
+        "O Stompbox se atualiza sozinho, ao abrir ou quando você quiser."
+      ]
+    }
+  },
+  {
+    "version": "0.2.0",
+    "changes": {
+      "en": [
+        "The Soundboard: play sounds with a click or a hotkey, also inside games.",
+        "Plugins can add their own pages, and are updated from the app.",
+        "The app asks before installing what you add on the website."
+      ],
+      "es": [
+        "El Soundboard: pon sonidos con un clic o un atajo, también dentro de los juegos.",
+        "Los plugins pueden añadir sus propias páginas, y se actualizan desde la app.",
+        "La app pregunta antes de instalar lo que añades en la web."
+      ],
+      "ca": [
+        "El Soundboard: posa sons amb un clic o una drecera, també dins dels jocs.",
+        "Els plugins poden afegir les seves pròpies pàgines, i s'actualitzen des de l'app.",
+        "L'app pregunta abans d'instal·lar el que afegeixes al web."
+      ],
+      "fr": [
+        "Le Soundboard : lancez des sons d'un clic ou avec un raccourci, même en jeu.",
+        "Les plugins peuvent ajouter leurs propres pages et se mettent à jour depuis l'application.",
+        "L'application demande avant d'installer ce que vous ajoutez sur le site."
+      ],
+      "de": [
+        "Das Soundboard: Spiel Sounds mit einem Klick oder Tastenkürzel ab, auch in Spielen.",
+        "Plugins können eigene Seiten hinzufügen und werden in der App aktualisiert.",
+        "Die App fragt, bevor sie installiert, was du auf der Website hinzufügst."
+      ],
+      "it": [
+        "Il Soundboard: riproduci suoni con un clic o una scorciatoia, anche nei giochi.",
+        "I plugin possono aggiungere le proprie pagine e si aggiornano dall'app.",
+        "L'app chiede prima di installare ciò che aggiungi sul sito."
+      ],
+      "pt-BR": [
+        "O Soundboard: toque sons com um clique ou um atalho, também dentro dos jogos.",
+        "Os plugins podem adicionar as próprias páginas e são atualizados pelo app.",
+        "O app pergunta antes de instalar o que você adiciona no site."
+      ]
+    }
+  },
+  {
+    "version": "0.1.0",
+    "changes": {
+      "en": [
+        "The first version, with its own microphone for Discord and games.",
+        "Log in with Discord, and your board and plugins come along."
+      ],
+      "es": [
+        "La primera versión, con su propio micrófono para Discord y juegos.",
+        "Entra con Discord y tendrás tu pedalera y tus plugins."
+      ],
+      "ca": [
+        "La primera versió, amb el seu propi micròfon per a Discord i jocs.",
+        "Entra amb Discord i hi tindràs la teva pedalera i els teus plugins."
+      ],
+      "fr": [
+        "La première version, avec son propre micro pour Discord et les jeux.",
+        "Connectez-vous avec Discord et retrouvez votre pedalboard et vos plugins."
+      ],
+      "de": [
+        "Die erste Version, mit eigenem Mikrofon für Discord und Spiele.",
+        "Melde dich mit Discord an, und dein Pedalboard und deine Plugins sind da."
+      ],
+      "it": [
+        "La prima versione, con il proprio microfono per Discord e i giochi.",
+        "Accedi con Discord e ritrovi la tua pedaliera e i tuoi plugin."
+      ],
+      "pt-BR": [
+        "A primeira versão, com o próprio microfone para Discord e jogos.",
+        "Entre com o Discord e sua pedaleira e seus plugins vêm junto."
+      ]
+    }
+  }
+]

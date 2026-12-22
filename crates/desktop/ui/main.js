@@ -380,7 +380,10 @@ function showProgress() {
 
 const dialog = document.querySelector("dialog");
 // Escape is another way to say no.
-dialog.addEventListener("cancel", () => dialog.dataset.about === "app" && invoke("cancel_update"));
+dialog.addEventListener("cancel", () => {
+  if (dialog.dataset.about === "app") invoke("cancel_update");
+  if (dialog.dataset.about === "news") sawNews();
+});
 /** Each of the buttons is [text, work]. The first is the main one. */
 function popup(about, title, content, ...buttons) {
   if (dialog.open) return;
@@ -394,6 +397,27 @@ function popup(about, title, content, ...buttons) {
       },
     }, text)))));
   dialog.showModal();
+}
+
+const changelog = await fetch("changelog.json").then((file) => file.json());
+const versionOrder = (a, b) => a.localeCompare(b, "en", { numeric: true });
+const sawNews = () => settings.lastVersion !== app.current && set({ lastVersion: app.current });
+/** `list` is some of the changelog. The first version is in the title. */
+function showChanges(about, list) {
+  const points = ({ changes }) => el("ul", {}, ...(changes[language()] ?? changes.en).map((text) => el("li", {}, text)));
+  popup(about, t("What's new in {version}", { version: list[0].version }), [
+    el("div", { className: "changes", tabIndex: 0 }, ...list.flatMap((one, i) => [i > 0 && el("h3", {}, one.version), points(one)])),
+  ], [t("OK"), sawNews]);
+  // Not the list, which can also be scrolled with the keyboard.
+  dialog.querySelector(".button").focus();
+}
+/** Once after every update, with the versions that were skipped. */
+function showNews() {
+  if (settings.lastVersion === app.current) return;
+  const after = settings.lastVersion;
+  const news = changelog.filter(({ version }) => versionOrder(version, app.current) <= 0 && (after ? versionOrder(version, after) > 0 : version === app.current));
+  if (!settings.showChangelog || !news.length) return sawNews();
+  showChanges("news", news);
 }
 
 /** Asks about what was added on the website. Closing it with Escape leaves the question for the next time. */
@@ -600,7 +624,9 @@ const PARTS = {
       el("h2", {}, t("Updates")),
       el("p", {}, app.newest ? t("You have Stompbox {version}.", { version: app.current }) : t("You have Stompbox {version}, the newest one.", { version: app.current })),
       updateButton() && el("div", {}, updateButton()),
-      check("autoUpdate", t("Install updates when I open Stompbox"), t("Never while you're using it."))),
+      check("autoUpdate", t("Install updates when I open Stompbox"), t("Never while you're using it.")),
+      check("showChangelog", t("Show what's new after an update")),
+      el("div", {}, el("button", { className: "text-button", onclick: () => showChanges("changes", changelog) }, t("See the changes of every version")))),
     el("label", {}, t("Language"), select(language(), Object.entries(LANGUAGES), async (code) => {
       settings.language = code;
       await translate();
@@ -782,3 +808,4 @@ host.startWith(sharing);
 await translate();
 render();
 if (app.progress !== null) showProgress();
+else showNews();

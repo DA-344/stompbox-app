@@ -84,14 +84,30 @@ jobs:
       VERSION: ${{ needs.version.outputs.new }}
     steps:
       - uses: actions/checkout@v4
+      # Signs the app, its uninstaller and the installer once the repo has the variable SIGN_CERT, see the README.
       - working-directory: crates/desktop
-        run: npx -y @tauri-apps/cli@2 build
+        env:
+          SIGN_CERT: ${{ vars.SIGN_CERT }}
+        run: |
+          if [ -z "$SIGN_CERT" ]; then
+            echo "::warning::There's no certificate, so this version isn't signed"
+            npx -y @tauri-apps/cli@2 build
+          else
+            jq -n --arg script "$GITHUB_WORKSPACE\\.github\\sign.ps1" '{bundle: {windows: {signCommand: {cmd: "powershell", args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $script, "%1"]}}}}' > ../../signing.json
+            npx -y @tauri-apps/cli@2 build --config ../../signing.json
+          fi
       # The website finds the files by how their names end.
       - env:
           GH_TOKEN: ${{ github.token }}
+          SIGN_CERT: ${{ vars.SIGN_CERT }}
         run: |
           mkdir out
           cp "target/release/bundle/nsis/Stompbox_${VERSION}_x64-setup.exe" "out/Stompbox-$VERSION-setup.exe"
           cp target/release/stompbox-desktop.exe "out/Stompbox-$VERSION-portable.exe"
+          if [ -n "$SIGN_CERT" ]; then
+            # Tauri only signs the copy inside the installer.
+            powershell -NoProfile -ExecutionPolicy Bypass -File .github/sign.ps1 "out/Stompbox-$VERSION-portable.exe"
+            powershell -NoProfile -Command 'Get-ChildItem out\*.exe | Get-AuthenticodeSignature | ForEach-Object { "$($_.Status) $($_.Path)"; if ($_.Status -ne "Valid") { exit 1 } }'
+          fi
           cat crates/cable/driver/LICENSE crates/cable/driver/THIRD_PARTY_NOTICES.md > out/driver-licenses.txt
           gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Stompbox $VERSION" --generate-notes

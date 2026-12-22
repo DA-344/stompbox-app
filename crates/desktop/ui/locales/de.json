@@ -163,5 +163,8 @@
   "What the effects are for": "Wofür die Effekte sind",
   "You hear {name}": "Du hörst: {name}",
   "Your sounds": "Deine Sounds",
-  "Your voice isn't connected, so nobody hears you. Plug its cable in on your board.": "Deine Stimme ist nicht verbunden, also hört dich niemand. Steck ihr Kabel auf deinem Board ein."
+  "Your voice isn't connected, so nobody hears you. Plug its cable in on your board.": "Deine Stimme ist nicht verbunden, also hört dich niemand. Steck ihr Kabel auf deinem Board ein.",
+  "What's new in {version}": "Neu in Version {version}",
+  "Show what's new after an update": "Nach einem Update zeigen, was neu ist",
+  "See the changes of every version": "Änderungen aller Versionen ansehen"
 }
