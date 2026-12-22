@@ -18,7 +18,8 @@ voice effect (a "pedal" with knobs), pages inside the app, functions other plugi
 
 1. Settle what it should do. If the person was vague, choose something sensible and tell them, instead of asking a lot.
 2. Look at the existing plugins, so you don't repeat one or reuse an id. `robot` is the example to follow.
-3. Write it and test it on this computer.
+3. Write it and test it on this computer. If the tests can't run here, for example because Rust isn't installed, say so
+   and offer to install it from https://rustup.rs. Never send untested code without the person knowing it's untested.
 4. Send it. That puts it on its own branch, `plugin/<id>`, and opens a pull request. The owner reviews and merges it.
    Show the person what it does first, and send only when they're happy with it.
 5. Look at its status a few minutes later. Fix failed checks and review comments, raise nothing but what was asked, and
