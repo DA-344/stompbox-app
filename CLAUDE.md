@@ -10,3 +10,6 @@
 - Plugin code only runs inside `plugin-host`, which gives it no access to the PC. A plugin that crashes or hangs is skipped.
 - `Effect::process`, `Chain::process` and the callbacks in `engine/src/live.rs` run live on audio. No allocating, locking or waiting in them.
 - `crates/cable/driver` is signed by Microsoft: never edit, reformat or rebuild those files, only replace them all with a newer release.
+- The app downloads plugins through the website (`src/site.rs`, `app/api/app` in its repo). When one side changes, change both.
+- Never commit to the `built` branch. CI replaces it with the plugins built from `master`.
+- `crates/desktop/ui` copies the website's look and its 7 languages. A new text needs a translation in every `ui/locales` file.

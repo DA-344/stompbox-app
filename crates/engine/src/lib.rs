@@ -4,4 +4,4 @@ mod chain;
 mod live;
 
 pub use chain::{Chain, Controls};
-pub use live::{Live, Pick, devices};
+pub use live::{LEVELS_PER_SECOND, Level, Live, Pick, Running, Switches, devices, microphones};

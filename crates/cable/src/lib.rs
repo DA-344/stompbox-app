@@ -10,7 +10,7 @@ use devices::Defaults;
 use windows::Win32::Media::Audio::{eCapture, eRender};
 
 pub use driver::{install_as_admin, uninstall_as_admin};
-pub use switch::{Switched, restore};
+pub use switch::{Switched, restore, usual_mics};
 
 /// What went wrong, in Windows' own words.
 pub type Result<T> = windows::core::Result<T>;

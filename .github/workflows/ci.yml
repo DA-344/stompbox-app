@@ -28,3 +28,24 @@ jobs:
       # Includes checking that every plugin is valid and none need each other in a loop, and running Robot in the sandbox.
       - run: cargo test --workspace
       - run: cargo run -p stompbox -- check
+
+  # The website hands these to the app. They replace the branch "built", which has no history.
+  publish:
+    if: github.ref == 'refs/heads/master'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: publish
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash .github/build-plugins.sh
+      - working-directory: target/built
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b built
+          git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Plugins from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" built

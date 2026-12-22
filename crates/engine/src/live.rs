@@ -1,14 +1,27 @@
-use std::error::Error;
+use std::{
+    error::Error,
+    mem,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+};
 
 use cpal::{
     BufferSize, Device, ErrorKind, SampleFormat, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use rtrb::{Consumer, RingBuffer};
+use rtrb::{Consumer, Producer, PushError, RingBuffer};
 
 use crate::Chain;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+/// Windows' id and the name of every microphone.
+pub fn microphones() -> Result<Vec<(String, String)>> {
+    let all = cpal::default_host().input_devices()?;
+    Ok(all.filter_map(|d| Some((d.id().ok()?.id().to_owned(), name(&d)))).collect())
+}
 
 /// Names of the microphones and outputs.
 pub fn devices() -> Result<(Vec<String>, Vec<String>)> {
@@ -78,50 +91,135 @@ impl Live {
         self.mic_config.sample_rate
     }
 
-    /// Plays the microphone through the pedals until the returned streams are dropped.
-    pub fn start(self, mut chain: Chain) -> Result<(Stream, Stream)> {
+    /// Plays the microphone through the pedals until the result is dropped. With a monitor, the user hears it as well.
+    pub fn start(self, mut chain: Chain, switches: Arc<Switches>, monitor: Option<Pick>) -> Result<Running> {
         let rate = self.sample_rate() as usize;
-        let (mut ready, waiting) = RingBuffer::new(rate / 2);
-        let mut playback = Playback::new(waiting, rate / 50);
-        let failed = |e: cpal::Error| {
-            // A short gap in the sound, normal while starting. `Playback` recovers from it.
-            if e.kind() != ErrorKind::Xrun {
-                eprintln!("Audio problem: {e}");
+        let lost = Arc::new(AtomicBool::new(false));
+        let failed = || {
+            let lost = lost.clone();
+            move |e: cpal::Error| {
+                // A short gap in the sound, normal while starting. `Playback` recovers from it.
+                if e.kind() != ErrorKind::Xrun {
+                    eprintln!("Audio problem: {e}");
+                    lost.store(true, Relaxed);
+                }
             }
         };
+        let (output, mut ready) = play_into(&self.out, rate, failed())?;
+        let monitor = monitor.map(|wanted| {
+            let host = cpal::default_host();
+            play_into(&pick(host.output_devices()?, host.default_output_device(), wanted, "output")?, rate, failed())
+        });
+        let (monitor, mut monitor_ready) = monitor.transpose()?.unzip();
+
+        let (new_chains, mut incoming) = RingBuffer::<Chain>::new(CHAINS);
+        let (mut outgoing, old_chains) = RingBuffer::new(CHAINS);
+        let (mut measured, levels) = RingBuffer::new(LEVELS_PER_SECOND * 2);
 
         let mic_channels = self.mic_config.channels as usize;
         let mut mono = Vec::with_capacity(rate);
         let input = self.mic.build_input_stream(
             self.mic_config,
             move |data: &[f32], _: &_| {
-                // One second at a time at most, so `mono` never has to grow here.
-                for part in data.chunks(rate * mic_channels) {
+                // The old one goes back to be freed elsewhere. Without room for it, the new one waits.
+                if !outgoing.is_full()
+                    && let Ok(new) = incoming.pop()
+                {
+                    let _ = outgoing.push(mem::replace(&mut chain, new));
+                }
+                for part in data.chunks(rate / LEVELS_PER_SECOND * mic_channels) {
                     mono.clear();
                     mono.extend(part.chunks(mic_channels).map(|frame| frame.iter().sum::<f32>() / mic_channels as f32));
-                    chain.process(&mut mono);
-                    // When the output has stopped listening there's no room. Those samples are dropped.
+                    let before = loudest(&mono);
+                    if switches.effects.load(Relaxed) {
+                        chain.process(&mut mono);
+                    }
+                    if switches.muted.load(Relaxed) {
+                        mono.fill(0.0);
+                    }
+                    let _ = measured.push(Level { before, after: loudest(&mono) });
+                    // When an output has stopped listening there's no room. Those samples are dropped.
                     for &sample in &mono {
                         let _ = ready.push(sample);
+                        if let Some(ready) = &mut monitor_ready {
+                            let _ = ready.push(sample);
+                        }
                     }
                 }
             },
-            failed,
+            failed(),
             None,
         )?;
+        for stream in [Some(&input), Some(&output), monitor.as_ref()].into_iter().flatten() {
+            stream.play()?;
+        }
+        Ok(Running { _streams: (input, output, monitor), new_chains, old_chains, levels, lost })
+    }
+}
 
-        let channels = self.out.default_output_config()?.channels();
-        // The microphone's rate: Windows converts it to the output's.
-        let config = StreamConfig { channels, sample_rate: self.sample_rate(), buffer_size: BufferSize::Default };
-        let output = self.out.build_output_stream(
-            config,
-            move |data: &mut [f32], _: &_| playback.fill(data, channels as usize),
-            failed,
-            None,
-        )?;
-        input.play()?;
-        output.play()?;
-        Ok((input, output))
+/// Starts nothing yet: call `play` on the stream.
+fn play_into(out: &Device, rate: usize, failed: impl FnMut(cpal::Error) + Send + 'static) -> Result<(Stream, Producer<f32>)> {
+    let (ready, waiting) = RingBuffer::new(rate / 2);
+    let mut playback = Playback::new(waiting, rate / 50);
+    let channels = out.default_output_config()?.channels();
+    // The microphone's rate: Windows converts it to the output's.
+    let config = StreamConfig { channels, sample_rate: rate as u32, buffer_size: BufferSize::Default };
+    let play = move |data: &mut [f32], _: &_| playback.fill(data, channels as usize);
+    Ok((out.build_output_stream(config, play, failed, None)?, ready))
+}
+
+fn loudest(samples: &[f32]) -> f32 {
+    samples.iter().fold(0.0, |most, sample| most.max(sample.abs()))
+}
+
+/// How many times a second the voice is measured.
+pub const LEVELS_PER_SECOND: usize = 200;
+/// How many changes of pedals can be waiting.
+const CHAINS: usize = 4;
+
+/// How loud the voice was for a moment, from 0 to 1, before and after the pedals.
+#[derive(Clone, Copy)]
+pub struct Level {
+    pub before: f32,
+    pub after: f32,
+}
+
+/// Can be changed from anywhere while it plays.
+pub struct Switches {
+    pub effects: AtomicBool,
+    pub muted: AtomicBool,
+}
+
+impl Default for Switches {
+    fn default() -> Self {
+        Self { effects: true.into(), muted: false.into() }
+    }
+}
+
+/// A voice on its way. Stops when dropped.
+pub struct Running {
+    _streams: (Stream, Stream, Option<Stream>),
+    new_chains: Producer<Chain>,
+    old_chains: Consumer<Chain>,
+    levels: Consumer<Level>,
+    lost: Arc<AtomicBool>,
+}
+
+impl Running {
+    /// Changes the pedals without a gap in the sound. Gives them back if the last changes haven't been picked up yet.
+    pub fn replace(&mut self, chain: Chain) -> std::result::Result<(), Chain> {
+        while self.old_chains.pop().is_ok() {}
+        self.new_chains.push(chain).map_err(|PushError::Full(chain)| chain)
+    }
+
+    /// Everything measured since the last call. Keeps about two seconds.
+    pub fn levels(&mut self) -> impl Iterator<Item = Level> {
+        std::iter::from_fn(|| self.levels.pop().ok())
+    }
+
+    /// True once a device stopped working, for example because it was unplugged. Start again then.
+    pub fn lost(&self) -> bool {
+        self.lost.load(Relaxed)
     }
 }
 

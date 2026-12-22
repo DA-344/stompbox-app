@@ -37,14 +37,23 @@ unsafe extern "system" fn closing(_: u32) -> BOOL {
     false.into() // Now close as usual.
 }
 
-/// Puts the default microphone back if a previous run couldn't. Call it when the app starts.
-pub fn restore() -> Result<()> {
+/// The user's default microphone for each of Windows' three uses, also while Stompbox stands in for it.
+pub fn usual_mics() -> Result<[Option<String>; 3]> {
+    saved()?.map_or_else(devices::default_mics, Ok)
+}
+
+fn saved() -> Result<Option<[Option<String>; 3]>> {
     let saved = match fs::read_to_string(file()) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         saved => saved?,
     };
     let mut ids = saved.lines().map(|id| Some(id.to_owned()).filter(|id| !id.is_empty()));
-    let before = [(); 3].map(|()| ids.next().flatten());
+    Ok(Some([(); 3].map(|()| ids.next().flatten())))
+}
+
+/// Puts the default microphone back if a previous run couldn't. Call it when the app starts.
+pub fn restore() -> Result<()> {
+    let Some(before) = saved()? else { return Ok(()) };
     // Only what is still ours: the user may have chosen another one meanwhile.
     if let Some(cable) = crate::find()? {
         let now = devices::default_mics()?;

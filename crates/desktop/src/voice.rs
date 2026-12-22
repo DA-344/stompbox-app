@@ -1,0 +1,385 @@
+//! Keeps the voice running, on a thread of its own. Everything else sends it commands.
+
+use std::{
+    error::Error,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    },
+    thread::{self, JoinHandle},
+    time::{Duration, Instant},
+};
+
+use cable::{Cable, Switched};
+use engine::{Chain, Controls, Live, Pick, Running, Switches};
+use plugin_host::Host;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_autostart::ManagerExt;
+
+use crate::{
+    account::{Account, Request},
+    plugins::Plugin,
+    settings::{BoardPedal, Settings},
+    tray,
+};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+const FRAME: Duration = Duration::from_millis(33);
+const RETRY: Duration = Duration::from_secs(3);
+
+pub enum Command {
+    Change(Box<dyn FnOnce(&mut Settings) + Send>),
+    /// What the account has. The board is only used if the user hasn't changed it since `edits`.
+    Plugins {
+        plugins: Vec<Plugin>,
+        board: Vec<BoardPedal>,
+        edits: u64,
+    },
+    /// Installs the microphone.
+    Setup,
+    Quit,
+}
+
+#[derive(Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// Whether the Stompbox microphone is.
+    pub installed: bool,
+    pub installing: bool,
+    pub running: bool,
+    pub error: Option<String>,
+    /// Ids of plugins that crashed.
+    pub broken: Vec<String>,
+}
+
+/// What the window needs to know.
+#[derive(Clone, Serialize)]
+pub struct Now {
+    pub settings: Settings,
+    pub status: Status,
+}
+
+pub struct Voice {
+    commands: Sender<Command>,
+    thread: Mutex<Option<JoinHandle<()>>>,
+    now: Arc<Mutex<Now>>,
+    /// Set it with the window. Nobody needs the levels when it's hidden.
+    pub visible: Arc<AtomicBool>,
+    /// How many times the user has changed the board here.
+    pub board_edits: Arc<AtomicU64>,
+}
+
+impl Voice {
+    pub fn start(app: AppHandle, file: PathBuf, plugins: Vec<Plugin>) -> Self {
+        let mut settings = Settings::load(&file).checked(&plugins);
+        settings.autostart = app.autolaunch().is_enabled().unwrap_or(false);
+        let now = Arc::new(Mutex::new(Now { settings: settings.clone(), status: Status::default() }));
+        let visible = Arc::new(AtomicBool::new(false));
+        let board_edits = Arc::new(AtomicU64::new(0));
+        let (commands, received) = channel();
+        let thread = {
+            let (now, visible, board_edits) = (now.clone(), visible.clone(), board_edits.clone());
+            thread::spawn(move || {
+                let host = Host::new().expect("the sandbox always starts on a PC that can run the app");
+                let worker = Worker {
+                    app,
+                    file,
+                    plugins,
+                    settings,
+                    now,
+                    visible,
+                    board_edits,
+                    host,
+                    controls: Vec::new(),
+                    switches: Arc::default(),
+                    cable: None,
+                    rate: 0,
+                    running: None,
+                    switched: None,
+                    status: Status::default(),
+                    retry: None,
+                    unsaved: None,
+                };
+                worker.run(&received);
+            })
+        };
+        Self { commands, thread: Mutex::new(Some(thread)), now, visible, board_edits }
+    }
+
+    pub fn send(&self, command: Command) {
+        // Only fails while the app is closing.
+        let _ = self.commands.send(command);
+    }
+
+    pub fn change(&self, change: impl FnOnce(&mut Settings) + Send + 'static) {
+        self.send(Command::Change(Box::new(change)));
+    }
+
+    pub fn now(&self) -> Now {
+        self.now.lock().unwrap().clone()
+    }
+
+    /// Waits until the settings are saved and the user's own microphone is back.
+    pub fn quit(&self) {
+        self.send(Command::Quit);
+        if let Some(thread) = self.thread.lock().unwrap().take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Worker {
+    app: AppHandle,
+    file: PathBuf,
+    plugins: Vec<Plugin>,
+    settings: Settings,
+    now: Arc<Mutex<Now>>,
+    visible: Arc<AtomicBool>,
+    board_edits: Arc<AtomicU64>,
+    host: Host,
+    /// One for each pedal on the board.
+    controls: Vec<Arc<Controls>>,
+    switches: Arc<Switches>,
+    cable: Option<Cable>,
+    rate: u32,
+    running: Option<Running>,
+    switched: Option<Switched>,
+    status: Status,
+    retry: Option<Instant>,
+    unsaved: Option<Instant>,
+}
+
+impl Worker {
+    fn run(mut self, commands: &Receiver<Command>) {
+        self.switches.effects.store(self.settings.effects, Relaxed);
+        if let Err(problem) = self.find_cable() {
+            self.status.error = Some(problem.to_string());
+        }
+        self.start();
+        let mut frame = Instant::now();
+        loop {
+            match commands.recv_timeout(frame.saturating_duration_since(Instant::now())) {
+                Ok(Command::Change(change)) => {
+                    let mut new = self.settings.clone();
+                    change(&mut new);
+                    let board = self.settings.board.clone();
+                    self.change(new, false);
+                    if self.settings.board != board {
+                        self.board_edits.fetch_add(1, Relaxed);
+                        self.app.state::<Account>().send(Request::BoardChanged);
+                    }
+                }
+                Ok(Command::Plugins { plugins, board, edits }) => self.take_over(plugins, board, edits),
+                Ok(Command::Setup) => self.setup(),
+                Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    frame = Instant::now() + if self.visible.load(Relaxed) { FRAME } else { FRAME * 10 };
+                    self.watch();
+                }
+            }
+            self.tell();
+        }
+        self.save();
+    }
+
+    fn find_cable(&mut self) -> Result<()> {
+        cable::restore()?;
+        // Only when it's there, because otherwise this asks the user for permission.
+        if cable::find()?.is_some() {
+            self.cable = Some(cable::install()?);
+        }
+        Ok(())
+    }
+
+    fn setup(&mut self) {
+        self.status.installing = true;
+        self.status.error = None;
+        self.tell();
+        match cable::install() {
+            Ok(cable) => {
+                self.cable = Some(cable);
+                self.start();
+            }
+            Err(problem) => self.status.error = Some(problem.to_string()),
+        }
+        self.status.installing = false;
+    }
+
+    /// Starts listening, or starts again with other devices.
+    fn start(&mut self) {
+        self.running = None;
+        self.retry = None;
+        if self.cable.is_none() {
+            return;
+        }
+        self.status.error = match self.try_start() {
+            Ok(()) => None,
+            Err(problem) => {
+                // The microphone may be unplugged, or in use. It could be back any moment.
+                self.retry = Some(Instant::now() + RETRY);
+                Some(problem.to_string())
+            }
+        };
+        self.stand_in();
+    }
+
+    fn try_start(&mut self) -> Result<()> {
+        let cable = self.cable.as_ref().ok_or("the Stompbox microphone isn't installed")?;
+        let usual = || cable::usual_mics().map(|[mic, ..]| mic);
+        let mic = match &self.settings.mic {
+            Some(mic) => mic.clone(),
+            None => usual()?.ok_or("Windows has no default microphone")?,
+        };
+        if mic == cable.mic {
+            return Err("Stompbox can't listen to its own microphone".into());
+        }
+        let live = Live::new(Pick::Id(&mic), Pick::Id(&cable.speaker))?;
+        self.rate = live.sample_rate();
+        let chain = self.chain()?;
+        let monitor = self.settings.monitor.then_some(Pick::Default);
+        self.running = Some(live.start(chain, self.switches.clone(), monitor)?);
+        Ok(())
+    }
+
+    /// Makes Stompbox the default microphone, or stops being it.
+    fn stand_in(&mut self) {
+        if !self.settings.default_mic {
+            self.switched = None;
+        } else if let (None, Some(_), Some(cable)) = (&self.switched, &self.running, &self.cable) {
+            match Switched::to(cable) {
+                Ok(switched) => self.switched = Some(switched),
+                Err(problem) => self.status.error = Some(problem.to_string()),
+            }
+        }
+    }
+
+    /// The pedals on the board, freshly loaded.
+    fn chain(&mut self) -> Result<Chain> {
+        let mut chain = Chain::default();
+        self.controls.clear();
+        for item in &self.settings.board {
+            let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id).ok_or("a plugin is missing")?;
+            let controls = Controls::new(&item.knob_values(&plugin.manifest));
+            controls.set_on(item.on);
+            chain.add(self.host.load(&plugin.code, self.rate as f32)?, controls.clone());
+            self.controls.push(controls);
+        }
+        Ok(chain)
+    }
+
+    fn turn_knobs(&self) {
+        for (item, controls) in self.settings.board.iter().zip(&self.controls) {
+            controls.set_on(item.on);
+            let plugin = self.plugins.iter().find(|p| p.manifest.id == item.id);
+            for (i, value) in plugin.map(|p| item.knob_values(&p.manifest)).into_iter().flatten().enumerate() {
+                controls.set_knob(i, value);
+            }
+        }
+    }
+
+    fn take_over(&mut self, plugins: Vec<Plugin>, board: Vec<BoardPedal>, edits: u64) {
+        let hashes = |plugins: &[Plugin]| plugins.iter().map(|p| p.sha256.clone()).collect::<Vec<_>>();
+        let updated = hashes(&self.plugins) != hashes(&plugins);
+        self.plugins = plugins;
+        let mut new = self.settings.clone();
+        if self.board_edits.load(Relaxed) == edits {
+            new.board = board;
+        }
+        let old = self.settings.board.clone();
+        self.change(new, updated);
+        if self.settings.board != old {
+            let _ = self.app.emit("board", &self.settings.board);
+        }
+    }
+
+    /// `reload` is for when the plugins themselves are different.
+    fn change(&mut self, new: Settings, reload: bool) {
+        let new = new.checked(&self.plugins);
+        if new == self.settings && !reload {
+            return;
+        }
+        let old = std::mem::replace(&mut self.settings, new);
+        self.unsaved = Some(Instant::now());
+        self.switches.effects.store(self.settings.effects, Relaxed);
+        self.switches.muted.store(self.settings.muted, Relaxed);
+
+        let same_pedals = !reload && old.board.iter().map(|p| &p.id).eq(self.settings.board.iter().map(|p| &p.id));
+        // Switching a crashed one on again gives it another chance.
+        let again = same_pedals
+            && old.board.iter().zip(&self.settings.board).zip(&self.controls).any(|((old, new), c)| !old.on && new.on && c.broken());
+        if old.mic != self.settings.mic || old.monitor != self.settings.monitor {
+            self.start();
+        } else if same_pedals && !again {
+            self.turn_knobs();
+        } else if self.running.is_some() {
+            let replaced = self.chain().map(|chain| self.running.as_mut().is_some_and(|r| r.replace(chain).is_ok()));
+            match replaced {
+                Ok(true) => {}
+                Ok(false) => self.start(),
+                Err(problem) => self.status.error = Some(problem.to_string()),
+            }
+        }
+        if old.default_mic != self.settings.default_mic {
+            self.stand_in();
+        }
+        if old.autostart != self.settings.autostart {
+            let autostart = self.app.autolaunch();
+            if let Err(problem) = if self.settings.autostart { autostart.enable() } else { autostart.disable() } {
+                self.settings.autostart = old.autostart;
+                self.status.error = Some(problem.to_string());
+            }
+        }
+    }
+
+    /// Sends the window what the voice sounds like, and notices when something went wrong.
+    fn watch(&mut self) {
+        if let Some(running) = &mut self.running {
+            // Shorter numbers, because they're sent as text.
+            let round = |x: f32| (x * 1000.0).round() / 1000.0;
+            let levels: Vec<_> = running.levels().map(|l| [round(l.before), round(l.after)]).collect();
+            if self.visible.load(Relaxed) && !levels.is_empty() {
+                let _ = self.app.emit("levels", levels);
+            }
+            if running.lost() {
+                self.start();
+            }
+        }
+        if self.retry.is_some_and(|at| Instant::now() >= at) {
+            self.start();
+        }
+        if self.unsaved.is_some_and(|since| since.elapsed() > Duration::from_millis(500)) {
+            self.save();
+        }
+    }
+
+    fn save(&mut self) {
+        if self.unsaved.take().is_some()
+            && let Err(problem) = self.settings.save(&self.file)
+        {
+            self.status.error = Some(problem.to_string());
+        }
+    }
+
+    /// Passes on what changed since the last time.
+    fn tell(&mut self) {
+        self.status.installed = self.cable.is_some();
+        self.status.running = self.running.is_some();
+        let broken = self.settings.board.iter().zip(&self.controls).filter(|(_, c)| c.broken());
+        self.status.broken = broken.map(|(p, _)| p.id.clone()).collect();
+
+        let mut now = self.now.lock().unwrap();
+        if now.status != self.status {
+            now.status = self.status.clone();
+            let _ = self.app.emit("status", &now.status);
+        }
+        if now.settings != self.settings {
+            now.settings = self.settings.clone();
+            let _ = self.app.emit("settings", &now.settings);
+            tray::show(&self.app, &now.settings);
+        }
+    }
+}

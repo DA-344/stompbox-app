@@ -1,7 +1,7 @@
 # Stompbox app
 
-The Windows app: voice effects, a soundboard, and anything else plugins add. So far it runs voice effects live from a
-terminal. There's no window yet.
+The Windows app: voice effects now, and later a soundboard and anything else plugins add. It looks like the website, runs
+in the background, and has a command line for making plugins.
 The website is a separate repo, normally checked out next to this one as `../web`.
 
     crates/plugin-format   plugin.json, and which plugins need which
@@ -9,8 +9,12 @@ The website is a separate repo, normally checked out next to this one as `../web
     crates/cable           the Stompbox microphone that games and Discord listen to
     crates/plugin-host     runs plugin code in a WebAssembly sandbox
     crates/plugin-sdk      what plugins are built with
-    crates/stompbox        the app
+    crates/desktop         the app: its window (`ui/`), tray icon and settings
+    crates/stompbox        the command line
     plugins/<id>           one project per plugin
+
+    cargo run -p desktop                                     # the app
+    cd crates/desktop && npx @tauri-apps/cli@2 build         # its installer, in target/release/bundle/nsis
 
     cargo test --workspace
     cargo run -p stompbox -- check
@@ -25,11 +29,31 @@ The website is a separate repo, normally checked out next to this one as `../web
 ## The microphone
 
 Windows can't have a virtual microphone without a driver, so a small signed one is built into the app, see
-`crates/cable/driver`. The first `talk` installs it: one permission prompt, no restart, nothing to download. While `talk`
-runs, Stompbox is the default microphone, and the user's own comes back afterwards. If the app was killed, it comes back
-the next time it starts. `remove-mic` uninstalls the driver.
+`crates/cable/driver`. The app's first screen or the first `talk` installs it: one permission prompt, no restart, nothing to
+download. While either runs, Stompbox is the default microphone, and the user's own comes back afterwards. If the app was killed, it comes back
+the next time it starts. Uninstalling the app, or `remove-mic`, uninstalls the driver.
 
     cargo test -p cable -- --ignored --test-threads 1        # tests it for real, once installed
+
+## The window
+
+`crates/desktop/ui` is plain HTML, CSS and JavaScript, with no build step. It sends all settings back after every change, and
+`src/voice.rs` works out what's different. The look comes from the website's `globals.css`. Texts are in English in the
+code and translated in `ui/locales`: a test fails if one is missing.
+
+## The account
+
+The app needs a login. It opens the website in the browser, the user logs in with Discord there, and the website sends a
+one-time code to a port the app listens on. Discord's secret stays on the website. The app's key is kept by Windows'
+Credential Manager. `src/account.rs` then keeps the board the same in both places and downloads the installed plugins,
+which also work without internet.
+
+After every change to `master` that passes the tests, GitHub builds the plugins and puts them on the `built` branch, where
+the website gets them. To try it all on one PC:
+
+    bash .github/build-plugins.sh                            # the website reads target/built while developing
+    cd ../web && npm run dev
+    STOMPBOX_SITE=http://localhost:3000 cargo run -p desktop # debug builds only, with settings of its own
 
 ## Plugins
 
