@@ -1,0 +1,42 @@
+{
+  "apiVersion": 2,
+  "id": "cyborg",
+  "name": "Cyborg",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Resistance is a bad strat.",
+  "description": "A machine that speaks with your words on one steady note. The chord knob adds more notes above it, for a whole choir of machines.",
+  "color": "mint",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "note",
+        "label": "Note",
+        "min": 50,
+        "max": 300,
+        "default": 110,
+        "unit": "Hz"
+      },
+      {
+        "id": "chord",
+        "label": "Chord",
+        "min": 0,
+        "max": 100,
+        "default": 35,
+        "unit": "%"
+      },
+      {
+        "id": "human",
+        "label": "Human",
+        "min": 0,
+        "max": 100,
+        "default": 0,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
