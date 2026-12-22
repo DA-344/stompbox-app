@@ -1,0 +1,34 @@
+{
+  "apiVersion": 2,
+  "id": "body-swap",
+  "name": "Body Swap",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Sound like someone else entirely.",
+  "description": "Changes how high you speak, and separately how big you are. Raise the pitch and shrink the size for a lighter voice, or do the opposite to sound twice as wide. Small changes sound the most real.",
+  "color": "mint",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "pitch",
+        "label": "Pitch",
+        "min": -12,
+        "max": 12,
+        "default": 5,
+        "unit": "st"
+      },
+      {
+        "id": "size",
+        "label": "Size",
+        "min": 65,
+        "max": 150,
+        "default": 85,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
