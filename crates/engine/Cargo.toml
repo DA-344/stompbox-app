@@ -7,5 +7,6 @@ publish.workspace = true
 [dependencies]
 cpal.workspace = true
 rtrb.workspace = true
+nnnoiseless = { version = "0.5.2", default-features = false }
 plugin-host.workspace = true
 plugin-sdk.workspace = true

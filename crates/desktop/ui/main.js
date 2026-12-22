@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { pluginHost } from "./plugins.js";
 import { drawScope } from "./scope.js";
 
@@ -8,8 +9,14 @@ const LANGUAGES = { en: "English", es: "Español", ca: "Català", fr: "Français
 
 let { account, settings, status, app } = await invoke("load");
 let mics = [];
+let outputs = [];
 let details = "";
 let page = "board";
+/** Which part of the settings is open, and what the plugins page shows. */
+let part = "audio";
+let search = "";
+let kind = "all";
+let playing = [];
 let texts = {};
 
 // English is the source and the key, like on the website. locales/<code>.json has the rest.
@@ -149,8 +156,31 @@ function pedal(item, i) {
 const canvas = el("canvas", { "aria-hidden": true });
 const pushLevels = drawScope(canvas);
 
+/** Every voice there is, as something to click on. */
+function voice({ manifest: p, ...it }) {
+  const { id, name } = p;
+  const item = settings.board.find((other) => other.id === id);
+  const on = !!item?.onBoard && item.on;
+  const click = () => {
+    if (!item) return ask("install", id);
+    // One off the board goes on it, already switched on.
+    item.on = !on;
+    item.onBoard = true;
+    set({});
+  };
+  const below = item?.onBoard ? hotkeyField(`pedal:${id}`, t("Add hotkey"), t("Hotkey for {name}", { name }))
+    : el("small", {}, account.busy === id ? t("Downloading...") : item ? t("Off the board") : exists(it) ? t("Install") : t("Coming soon"));
+  return el("li", {},
+    el("button", {
+      className: `disc ${p.color} ${on ? "on" : ""}`, title: p.summary, disabled: !item && (!exists(it) || account.busy !== null || account.waiting.includes(id)), onclick: click,
+      "aria-label": item ? t("{name} on", { name }) : t("Add {name}", { name }), ...(item && { "aria-pressed": on }),
+    }, icon(id, "sound")),
+    el("b", {}, name), below);
+}
+
 function boardPage() {
-  const shelf = account.plugins.filter((p) => !pluginOf(p.manifest.id) && !account.waiting.includes(p.manifest.id)).sort((a, b) => exists(b) - exists(a));
+  const voices = account.plugins.filter((p) => p.manifest.pedal);
+  const rank = (p) => (pluginOf(p.manifest.id) ? 0 : exists(p) ? 1 : 2);
   const chain = el("ol", { className: `chain stage live ${settings.effects ? "" : "bypassed"}` },
     el("li", { className: "jack" }, t("Mic")),
     ...inChain().map(pedal),
@@ -161,17 +191,13 @@ function boardPage() {
           el("div", { className: "legend" }, legend("var(--surface-4)", t("Your voice")), legend("var(--glow)", t("What they hear"))))
       : setup(),
     ...problems(),
-    updates(),
-    chain,
-    inChain().length === 0 && el("p", {}, t("Nothing between your mic and the game yet. Add a pedal to change how you sound.")),
-    shelf.length > 0 && el("section", { className: "shelf" },
-      el("h2", {}, t("Add plugins")),
-      el("ul", {}, ...shelf.map((it) => [it, it.manifest]).map(([it, p]) => el("li", {},
-        el("button", {
-          disabled: !exists(it) || account.busy !== null, "aria-label": t("Add {name}", { name: p.name }), onclick: () => ask("install", p.id),
-        }, el("span", { className: `mini ${p.color}` }), el("b", {}, p.name),
-          el("small", {}, account.busy === p.id ? t("Downloading...") : exists(it) ? p.summary : t("Coming soon"))))))),
-    yourPlugins(),
+    voices.length > 0 && el("section", { className: "voices" },
+      el("h2", {}, t("Voices")),
+      el("ul", { className: settings.effects ? "" : "bypassed" }, ...voices.sort((a, b) => rank(a) - rank(b)).map(voice))),
+    el("section", { className: "plugins" },
+      el("h2", {}, t("My board")),
+      chain,
+      inChain().length === 0 && el("p", { className: "muted" }, t("Nothing between your mic and the game yet. Add a pedal to change how you sound."))),
   ];
 }
 
@@ -194,7 +220,7 @@ function remove(id) {
     [t("Uninstall all"), () => ask("remove", id)], [t("Keep them")]);
 }
 
-// Updates that were seen on the board don't get a dot any more.
+// Updates that were seen on the plugins page don't get a dot any more.
 const seen = new Set(JSON.parse(localStorage.seenUpdates ?? "[]"));
 const updateKeys = () => account.updates.map((id) => `${id} ${listed(id)?.manifest.version}`);
 
@@ -212,21 +238,56 @@ function updates() {
     el("ul", {}, ...account.updates.map(row)));
 }
 
-function yourPlugins() {
-  const mine = account.here.map((p) => p.manifest);
-  const board = (id, name) => {
-    const item = settings.board.find((it) => it.id === id);
-    return item && (item.onBoard
-      ? el("button", { className: "button small plain", "aria-label": t("Take {name} off the board", { name }), onclick: () => putOnBoard(id, false) }, t("Take off the board"))
-      : el("button", { className: "button small", "aria-label": t("Put {name} on the board", { name }), onclick: () => putOnBoard(id, true) }, t("Put on the board")));
+const KINDS = {
+  all: () => true,
+  here: (p) => !!pluginOf(p.manifest.id),
+  voices: (p) => !!p.manifest.pedal,
+  tools: (p) => !p.manifest.pedal,
+};
+
+function card({ manifest: m, ...it }) {
+  const { id, name } = m;
+  const here = pluginOf(id);
+  const item = settings.board.find((other) => other.id === id);
+  const waiting = account.waiting.includes(id);
+  return el("li", {},
+    el("span", { className: `tile ${m.color}` }, icon(id, m.pedal ? "sound" : "plugin")),
+    el("div", {}, el("b", {}, name), " ", here && el("span", { className: "muted" }, here.version), el("p", {}, m.summary)),
+    el("div", { className: "row" }, ...(here ? [
+      ...here.pages.map((p) => el("button", { className: "button small plain", "aria-label": t("Open {name}", { name: p.title }), onclick: () => open(`${id}/${p.id}`) }, t("Open"))),
+      item && (item.onBoard
+        ? el("button", { className: "button small plain", "aria-label": t("Take {name} off the board", { name }), onclick: () => putOnBoard(id, false) }, t("Take off the board"))
+        : el("button", { className: "button small", "aria-label": t("Put {name} on the board", { name }), onclick: () => putOnBoard(id, true) }, t("Put on the board"))),
+      el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Uninstall {name}", { name }), onclick: () => remove(id) }, t("Uninstall")),
+    ] : [exists(it)
+      ? el("button", { className: "button small", disabled: account.busy !== null || waiting, "aria-label": t("Add {name}", { name }), onclick: () => ask("install", id) }, account.busy === id ? t("Downloading...") : t("Install"))
+      : el("span", { className: "muted" }, t("Coming soon"))]).filter(Boolean)));
+}
+
+function pluginsPage() {
+  // One that's here but no longer in the store has to stay reachable.
+  const all = [...account.plugins, ...account.here.filter((p) => !listed(p.manifest.id))].sort((a, b) => exists(b) - exists(a));
+  const list = el("ul", { className: "cards" });
+  const show = () => {
+    const words = search.toLowerCase().split(/\s+/);
+    const found = all.filter(KINDS[kind]).filter(({ manifest: m }) => words.every((word) => `${m.name} ${m.summary}`.toLowerCase().includes(word)));
+    list.replaceChildren(...found.map(card));
+    if (!found.length) list.append(el("li", { className: "nothing" }, t("Nothing found.")));
   };
-  return mine.length > 0 && el("section", { className: "plugins" },
-    el("h2", {}, t("Your plugins")),
-    el("ul", {}, ...mine.map(({ id, name, version, pages }) => el("li", {},
-      el("span", {}, el("b", {}, name), " ", el("span", { className: "muted" }, version)),
-      ...pages.map((p) => el("button", { className: "button small plain", "aria-label": t("Open {name}", { name: p.title }), onclick: () => open(`${id}/${p.id}`) }, t("Open"))),
-      board(id, name),
-      el("button", { className: "text-button", disabled: account.busy !== null, "aria-label": t("Uninstall {name}", { name }), onclick: () => remove(id) }, t("Uninstall"))))));
+  show();
+  const field = el("input", { type: "text", value: search, placeholder: t("Search plugins"), "aria-label": t("Search plugins") });
+  field.oninput = () => {
+    search = field.value;
+    show();
+  };
+  const chip = (id, title) => el("button", { "aria-pressed": kind === id, onclick: () => { kind = id; render(); } }, title);
+  return [
+    el("label", { className: "search" }, icon("search"), field),
+    el("div", { className: "chips" }, chip("all", t("All")), chip("here", t("Installed")), chip("voices", t("Voices")), chip("tools", t("Sounds and tools"))),
+    ...problems(),
+    updates(),
+    list,
+  ];
 }
 
 /** For a new version of the app itself. */
@@ -344,8 +405,8 @@ function choose(on) {
   choosing = on;
 }
 
-function hotkey(id, title) {
-  const input = el("input", { className: "keys", readOnly: true, value: settings.hotkeys[id] ?? "", placeholder: t("Press keys"), onfocus: () => choose(true), onblur: () => choose(false) });
+function hotkeyField(id, placeholder = t("Press keys"), label) {
+  const input = el("input", { className: "keys", readOnly: true, value: settings.hotkeys[id] ?? "", placeholder, onfocus: () => choose(true), onblur: () => choose(false), ...(label && { "aria-label": label }) });
   input.onkeydown = (e) => {
     if (e.key === "Tab") return;
     e.preventDefault();
@@ -357,8 +418,9 @@ function hotkey(id, title) {
     input.blur();
     set({ hotkeys });
   };
-  return el("label", { className: "hotkey" }, title, input);
+  return input;
 }
+const hotkey = (id, title, hint) => el("label", { className: "hotkey" }, el("span", {}, title, hint && el("small", {}, hint)), hotkeyField(id));
 
 async function copyDetails(e) {
   const button = e.currentTarget;
@@ -367,65 +429,171 @@ async function copyDetails(e) {
   setTimeout(() => (button.textContent = t("Copy")), 2000);
 }
 
-function settingsPage() {
-  const check = (key, title, hint, disabled = false) => el("label", { className: "check" },
-    el("input", { type: "checkbox", checked: settings[key], disabled, onchange: (e) => set({ [key]: e.target.checked }) }),
-    title, hint && el("small", {}, hint));
-  const select = (value, options, onpick) => {
-    const list = el("select", { onchange: (e) => onpick(e.target.value) }, ...options.map(([id, name]) => el("option", { value: id }, name)));
-    list.value = value;
-    return list;
+const check = (key, title, hint, disabled = false) => el("label", { className: "check" },
+  el("input", { type: "checkbox", checked: settings[key], disabled, onchange: (e) => set({ [key]: e.target.checked }) }),
+  title, hint && el("small", {}, hint));
+
+function select(value, options, onpick, label) {
+  const list = el("select", { onchange: (e) => onpick(e.target.value), ...(label && { "aria-label": label }) }, ...options.map(([id, name]) => el("option", { value: id }, name)));
+  list.value = value;
+  return list;
+}
+
+/** The first one is whatever Windows uses. One that's unplugged stays chosen. */
+function devices(key, all, usual, label) {
+  const known = settings[key] === null || all.some(([id]) => id === settings[key]);
+  return select(settings[key] ?? "", [["", usual], ...all, ...(known ? [] : [[settings[key], t("Not connected")]])], (id) => set({ [key]: id || null }), label);
+}
+
+/** Shows how loud one of the numbers in "levels" is. */
+const meter = (level) => el("div", { className: "meter", "aria-hidden": true, level }, el("i"));
+
+// What a volume goes back to after silencing it.
+const loud = {};
+function strip(key, level, iconName, title, device) {
+  const most = key === "mic" ? 200 : 100;
+  const output = el("output");
+  const speaker = el("button", { className: "speaker" });
+  const fader = el("input", { type: "range", min: 0, max: most, step: 1, "aria-label": t("Volume of {name}", { name: title }) });
+  // The last one has a switch already, the big one below.
+  const silent = () => (key === "out" ? settings.muted : settings.volumes[key] === 0);
+  const show = () => {
+    const value = settings.volumes[key];
+    fader.value = value;
+    fader.style.setProperty("--full", `${(value / most) * 100}%`);
+    output.value = value;
+    speaker.replaceChildren(icon(silent() ? "soundOff" : "sound"));
+    speaker.classList.toggle("off", silent());
+    speaker.setAttribute("aria-pressed", silent());
   };
-  const known = mics.some(([id]) => id === settings.mic) || settings.mic === null;
-  const options = [["", t("Windows' default microphone")], ...mics, ...(known ? [] : [[settings.mic, t("Not connected")]])];
-  return [
-    ...problems(),
+  const turn = (value) => {
+    settings.volumes[key] = value;
+    show();
+    save();
+  };
+  speaker.setAttribute("aria-label", t("Silence {name}", { name: title }));
+  speaker.onclick = () => {
+    if (key === "out") return set({ muted: !settings.muted });
+    if (!silent()) loud[key] = settings.volumes[key];
+    turn(silent() ? loud[key] ?? 100 : 0);
+  };
+  fader.oninput = () => turn(Number(fader.value));
+  fader.ondblclick = () => turn(100);
+  show();
+  return el("div", { className: "strip" }, el("h3", {}, icon(iconName), title), device ?? el("span"), el("div", { className: "fader" }, meter(level), fader), el("div", { className: "strip-foot" }, speaker, output));
+}
+
+function amount(key, title, hint, extra) {
+  const output = el("output");
+  const show = () => (output.value = settings[key] ? `${settings[key]} %` : t("Off"));
+  const input = el("input", { type: "range", min: 0, max: 100, step: 1, value: settings[key] });
+  input.value = settings[key];
+  input.oninput = () => {
+    settings[key] = Number(input.value);
+    show();
+    save();
+  };
+  show();
+  return el("label", {}, el("span", { className: "between" }, title, output), extra, input, el("small", {}, hint));
+}
+
+const PARTS = {
+  audio: () => [
+    el("div", { className: "audio-status" },
+      el("span", { className: `dot ${status.running ? "on" : ""}` }),
+      el("p", {}, status.running ? t("It's working. In Discord or your game, choose the microphone called Stompbox.") : t("Stompbox isn't listening right now.")),
+      el("button", {
+        className: "button small plain",
+        onclick: () => set({ volumes: { mic: 100, voice: 100, sounds: 100, headphones: 100, out: 100 }, gate: 0, clean: 0, hearSounds: true }),
+      }, t("Reset"))),
+    el("div", { className: "mixer" },
+      el("section", {}, el("h2", {}, t("Input")), strip("mic", 0, "mic", t("Microphone"), devices("mic", mics, t("Windows' default microphone"), t("Your microphone")))),
+      el("section", { className: "two" }, el("h2", {}, t("Voices and sounds")), strip("voice", 2, "bleep", t("Voice")), strip("sounds", 3, "pads", t("Sounds"))),
+      el("section", { className: "two" }, el("h2", {}, t("Output")), strip("headphones", 4, "headphones", t("Headphones"), devices("headphones", outputs, t("Windows' default output"), t("Your headphones"))), strip("out", 1, "people", t("What they hear")))),
     el("div", { className: "settings" },
-      el("h1", {}, t("Settings")),
       el("div", {},
-        el("h2", {}, t("Sound")),
-        el("label", {}, t("Your microphone"), select(settings.mic ?? "", options, (id) => set({ mic: id || null }))),
-        check("defaultMic", t("Be the default microphone while Stompbox is open"), t("Apps that use the default one need no setting up. In others, choose Stompbox. Your own comes back when you quit."))),
+        el("h2", {}, t("Noise")),
+        amount("clean", t("Noise reduction"), t("Takes out fans, keyboards and hum. Your voice arrives 20 ms later while it's on.")),
+        amount("gate", t("Noise gate"), t("Nothing goes through until your voice passes this point. Stay quiet, and put it just above what you see."), meter(0))),
       el("div", {},
-        el("h2", {}, t("Hotkeys")),
-        el("p", { className: "muted" }, t("They switch things on and off, also in games. Backspace clears one.")),
-        hotkey("effects", t("Voice effects")), hotkey("monitor", t("Hear myself")), hotkey("muted", t("Mute")),
-        ...inChain().map(({ id }) => hotkey(`pedal:${id}`, pluginOf(id).name))),
-      el("div", {},
-        el("h2", {}, t("In the background")),
-        check("keepRunning", t("Keep running when I close the window"), t("Find it by the clock on the taskbar. Right-click it there to quit.")),
-        check("autostart", t("Open when Windows starts")),
-        check("startHidden", t("Open without a window when Windows starts"), null, !settings.autostart)),
-      el("div", {},
-        el("h2", {}, t("Updates")),
-        el("p", {}, app.newest ? t("You have Stompbox {version}.", { version: app.current }) : t("You have Stompbox {version}, the newest one.", { version: app.current })),
-        updateButton() && el("div", {}, updateButton()),
-        check("autoUpdate", t("Install updates when I open Stompbox"), t("Never while you're using it."))),
-      el("label", {}, t("Language"), select(language(), Object.entries(LANGUAGES), async (code) => {
-        settings.language = code;
-        await translate();
-        set({});
-      })),
-      el("div", {},
-        el("h2", {}, t("Account")),
-        el("p", {}, t("Logged in as {name}.", { name: account.name })),
-        el("div", {}, el("button", { className: "text-button", onclick: () => ask("logout") }, t("Log out")))),
-      el("div", {},
-        el("h2", {}, t("If something goes wrong")),
-        el("p", { className: "muted" }, t("Send this along when you tell someone about a problem. It has nothing personal in it.")),
-        el("pre", { className: "details" }, details),
-        el("div", {}, el("button", { className: "button small plain", onclick: copyDetails }, t("Copy"))))),
+        el("h2", {}, t("Audio")),
+        check("hearSounds", t("Hear my own sounds"), t("The others always hear them.")),
+        check("defaultMic", t("Be the default microphone while Stompbox is open"), t("Apps that use the default one need no setting up. In others, choose Stompbox. Your own comes back when you quit.")))),
+  ],
+  general: () => [el("div", { className: "settings" },
+    el("div", {},
+      el("h2", {}, t("Over your game")),
+      check("overlay", t("Show my voice and sounds over the game"), t("It doesn't show over games in exclusive full screen. Choose borderless there.")),
+      settings.overlay && el("label", {}, t("Where"), select(settings.corner, [["topLeft", t("Top left")], ["topRight", t("Top right")], ["bottomLeft", t("Bottom left")], ["bottomRight", t("Bottom right")]], (corner) => set({ corner })))),
+    el("div", {},
+      el("h2", {}, t("In the background")),
+      check("keepRunning", t("Keep running when I close the window"), t("Find it by the clock on the taskbar. Right-click it there to quit.")),
+      check("autostart", t("Open when Windows starts")),
+      check("startHidden", t("Open without a window when Windows starts"), null, !settings.autostart)),
+    el("div", {},
+      el("h2", {}, t("Updates")),
+      el("p", {}, app.newest ? t("You have Stompbox {version}.", { version: app.current }) : t("You have Stompbox {version}, the newest one.", { version: app.current })),
+      updateButton() && el("div", {}, updateButton()),
+      check("autoUpdate", t("Install updates when I open Stompbox"), t("Never while you're using it."))),
+    el("label", {}, t("Language"), select(language(), Object.entries(LANGUAGES), async (code) => {
+      settings.language = code;
+      await translate();
+      set({});
+    })))],
+  hotkeys: () => [el("div", { className: "settings" },
+    el("p", { className: "muted" }, t("They also work in games. Backspace clears one.")),
+    el("div", {},
+      el("h2", {}, t("Press once")),
+      hotkey("effects", t("Voice effects")), hotkey("monitor", t("Hear myself")), hotkey("muted", t("Mute")),
+      hotkey("hearSounds", t("Hear my own sounds")), hotkey("stop", t("Stop all sounds")), hotkey("overlay", t("Show or hide it over the game"))),
+    el("div", {},
+      el("h2", {}, t("While you hold them")),
+      hotkey("hold:muted", t("Mute"), t("If you're muted, you can talk while you hold it.")),
+      hotkey("hold:effects", t("Voice effects"), t("If they're off, they're on while you hold it.")),
+      hotkey("bleep", t("Bleep"), t("A beep covers what you say."))),
+    inChain().length > 0 && el("div", {},
+      el("h2", {}, t("My board")),
+      ...inChain().map(({ id }) => hotkey(`pedal:${id}`, pluginOf(id).name))))],
+  account: () => [el("div", { className: "settings" },
+    el("div", {},
+      el("h2", {}, t("Account")),
+      el("p", {}, t("Logged in as {name}.", { name: account.name })),
+      el("div", {}, el("button", { className: "text-button", onclick: () => ask("logout") }, t("Log out")))),
+    el("div", {},
+      el("h2", {}, t("If something goes wrong")),
+      el("p", { className: "muted" }, t("Send this along when you tell someone about a problem. It has nothing personal in it.")),
+      el("pre", { className: "details" }, details),
+      el("div", {}, el("button", { className: "button small plain", onclick: copyDetails }, t("Copy")))))],
+};
+
+function settingsPage() {
+  const tab = (id, title) => el("button", { onclick: () => { part = id; open("settings"); }, ...(part === id && { "aria-current": "page" }) }, title);
+  return [
+    el("nav", { className: "tabs", "aria-label": t("Settings") }, tab("audio", t("Audio")), tab("general", t("General")), tab("hotkeys", t("Hotkeys")), tab("account", t("Account and help"))),
+    ...problems(),
+    ...PARTS[part](),
   ];
 }
 
-function deck() {
-  const key = (name, title, hint = "", className = "") => el("button", {
-    className: `${className} ${settings[name] ? "on" : ""}`, "aria-pressed": settings[name], title: hint, onclick: () => set({ [name]: !settings[name] }),
-  }, el("span", { className: "light" }), title);
+const bleep = (on) => invoke("bleep", { on });
+// The button may have been drawn again since it went down.
+for (const event of ["pointerup", "pointercancel", "blur"]) addEventListener(event, () => status.bleep && bleep(false));
+
+/** Always within reach. */
+function dock() {
+  const key = (className, name, title, hint, props) => el("button", { className, title: hint ?? title, ...props }, el("span", {}, icon(name)), title);
+  const onOff = (name, iconName, title, hint) => key(settings[name] ? "on" : "", iconName, title, hint, { "aria-pressed": settings[name], onclick: () => set({ [name]: !settings[name] }) });
   return [
-    key("effects", t("Voice effects")),
-    key("monitor", t("Hear myself"), t("Use headphones, or it will echo.")),
-    key("muted", t("Mute"), "", "danger"),
+    onOff("effects", "power", t("Voice effects")),
+    onOff("monitor", "ear", t("Hear myself"), t("Use headphones, or it will echo.")),
+    el("button", { className: `big live ${settings.muted ? "off" : ""}`, title: t("Mute"), "aria-label": t("Mute"), "aria-pressed": settings.muted, onclick: () => set({ muted: !settings.muted }) }, icon(settings.muted ? "micOff" : "mic")),
+    key("stop", "stop", t("Stop sounds"), null, { disabled: !playing.length, onclick: () => invoke("stop_sound", { id: null }) }),
+    key(status.bleep ? "on" : "", "bleep", t("Bleep"), t("Hold it, and a beep covers what you say."), {
+      "aria-pressed": status.bleep,
+      onpointerdown: () => bleep(true),
+      onkeydown: (e) => [" ", "Enter"].includes(e.key) && !e.repeat && bleep(true),
+      onkeyup: () => bleep(false),
+    }),
   ];
 }
 
@@ -433,12 +601,12 @@ function render() {
   // Everything is drawn again, so what has focus is found by where it was.
   const all = () => [...document.querySelectorAll("body > :not(dialog) :is(button, select, input, [tabindex])")];
   const focused = all().indexOf(document.activeElement);
-  const [top, main, foot] = ["header", "main", "footer"].map((name) => document.querySelector(name));
+  const [rail, main, foot] = ["header", "main", "footer"].map((name) => document.querySelector(name));
   const scrolled = [main.scrollTop, document.querySelector(".chain")?.scrollLeft ?? 0];
-  const tab = (id, title, dot) => el("button", { onclick: () => open(id), ...(page === id && { "aria-current": "page" }) }, title,
-    dot && el("span", { className: "new-dot", role: "img", "aria-label": t("New version"), title: t("New version") }));
+  const dotted = (dot) => dot && el("span", { className: "new-dot", role: "img", "aria-label": t("New version"), title: t("New version") });
+  const tab = (id, iconName, title, dot) => el("button", { onclick: () => open(id), ...(page === id && { "aria-current": "page" }) }, icon(iconName), title, dotted(dot));
   const loggedIn = account.name !== null;
-  top.hidden = foot.hidden = !loggedIn;
+  rail.hidden = foot.hidden = !loggedIn;
   main.classList.toggle("login", !loggedIn);
   host.run(account.here, language());
   const own = loggedIn && host.show(page);
@@ -450,34 +618,51 @@ function render() {
     return;
   }
   // The plugin with this page may be gone.
-  if (!own && page !== "settings") page = "board";
-  if (page === "board" && !document.hidden) {
+  if (!own && !(page in PAGES)) page = "board";
+  if (page === "plugins" && !document.hidden) {
     updateKeys().forEach((key) => seen.add(key));
     localStorage.seenUpdates = JSON.stringify([...seen].slice(-200));
   }
-  top.replaceChildren(
-    el("div", { className: "brand" }, el("img", { src: "icon.png", alt: "" }), "Stompbox"),
-    el("nav", {}, tab("board", t("My board"), updateKeys().some((key) => !seen.has(key))),
-      ...host.pages().map(({ key, title }) => tab(key, title)), tab("settings", t("Settings"))),
-    updateButton() || "");
-  foot.replaceChildren(...deck());
+  rail.replaceChildren(
+    el("img", { src: "icon.png", alt: "Stompbox" }),
+    el("nav", {},
+      tab("board", "mic", t("Voice")),
+      // Our own plugins' titles are translated here: t("Sounds"), t("Sound editor")
+      ...host.pages().map(({ key, title }) => tab(key, key.split("/")[0], t(title))),
+      tab("plugins", "plugin", t("Plugins"), updateKeys().some((key) => !seen.has(key)))),
+    app.newest ? el("button", { className: "app-update", disabled: app.progress !== null, title: t("Update to {version}", { version: app.newest }), onclick: () => invoke("install_update") }, icon("update"), t("Update")) : "",
+    tab("settings", "settings", t("Settings")));
+  foot.replaceChildren(...dock());
   askAboutNew();
   if (own) return;
-  main.replaceChildren(...(page === "board" ? boardPage() : settingsPage()).filter(Boolean));
+  main.replaceChildren(...PAGES[page]().filter(Boolean));
   main.scrollTop = scrolled[0];
   if (page === "board") document.querySelector(".chain").scrollLeft = scrolled[1];
-  all()[focused]?.focus({ preventScroll: true });
+  const again = all()[focused];
+  again?.focus({ preventScroll: true });
+  if (again?.type === "text") again.setSelectionRange(again.value.length, again.value.length);
 }
 
+const PAGES = { board: boardPage, plugins: pluginsPage, settings: settingsPage };
+
 async function open(id) {
+  if (page !== id) document.querySelector("main").scrollTop = 0;
   page = id;
-  if (id === "settings") [mics, details] = await Promise.all([invoke("microphones").catch(() => []), invoke("details")]);
+  if (id === "settings") [mics, outputs, details] = await Promise.all([invoke("microphones").catch(() => []), invoke("outputs").catch(() => []), invoke("details")]);
   render();
 }
 
 await listen("levels", ({ payload }) => {
   pushLevels(payload);
-  document.querySelector(".live")?.style.setProperty("--level", Math.max(...payload.map(([, after]) => after)) ** 0.6);
+  const loudest = [0, 1, 2, 3, 4].map((i) => Math.max(...payload.map((level) => level[i])));
+  for (const node of document.querySelectorAll(".live")) node.style.setProperty("--level", loudest[1] ** 0.6);
+  // From -60 to 0 dB, like the noise gate.
+  for (const node of document.querySelectorAll(".meter")) node.style.setProperty("--level", Math.min(1, Math.max(0, 1 + Math.log10(loudest[node.level] || 1e-9) / 3)));
+});
+await listen("playing", ({ payload }) => {
+  playing = payload;
+  const button = document.querySelector(".dock .stop");
+  if (button) button.disabled = !playing.length;
 });
 await listen("status", ({ payload }) => {
   status = payload;
@@ -500,7 +685,7 @@ await listen("board", ({ payload }) => {
 });
 await listen("settings", ({ payload }) => {
   // Mostly what this window just sent. Drawing it again would interrupt whoever is turning a knob.
-  const same = ["effects", "muted", "monitor", "autostart"].every((key) => payload[key] === settings[key]);
+  const same = ["effects", "muted", "monitor", "hearSounds", "overlay", "autostart"].every((key) => payload[key] === settings[key]);
   if (same) return;
   Object.assign(settings, { ...payload, board: settings.board });
   render();

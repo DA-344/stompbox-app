@@ -52,7 +52,8 @@ another LOCALAPPDATA too, or they put back the default microphone while the real
 ## The window
 
 `crates/desktop/ui` is plain HTML, CSS and JavaScript, with no build step. It sends all settings back after every change, and
-`src/voice.rs` works out what's different. The look comes from the website's `globals.css`. Texts are in English in the
+`src/voice.rs` works out what's different. The volumes, the noise gate, the noise reduction and the beep are in
+`crates/engine/src/desk.rs`. `overlay.html` is a second window, over the user's game, that only opens when they want it. The look comes from the website's `globals.css`. Texts are in English in the
 code and translated in `ui/locales`: a test fails if one is missing.
 
 ## The account

@@ -78,7 +78,9 @@ export function pluginHost(box, openPage) {
     "sounds.change": (plugin, { id, name, hotkey, volume }) => (may(plugin, "files"), invoke("change_sound", { sound: { id, name, hotkey, volume } })),
     "sounds.remove": (plugin, id) => (may(plugin, "files"), invoke("remove_sound", { id })),
     "sounds.read": (plugin, id) => (may(plugin, "files"), invoke("read_sound", { id })),
-    "sounds.play": (plugin, id, volume, pitch) => (may(plugin, "files"), invoke("play_sound", { id, volume: volume / 100, pitch })),
+    "sounds.play": (plugin, id, { volume, pitch, loop, overlap, muteOthers, muteVoice }) => (may(plugin, "files"),
+      invoke("play_sound", { id, how: { volume: volume / 100, pitch, looped: !!loop, overlap: !!overlap, muteOthers: !!muteOthers, muteVoice: !!muteVoice } })),
+    "sounds.pause": (plugin, id) => (may(plugin, "files"), invoke("pause_sound", { id })),
     "sounds.stop": (plugin, id = null) => (may(plugin, "files"), invoke("stop_sound", { id })),
     "hotkeys.set": (plugin, wanted) => (may(plugin, "hotkeys"), invoke("set_hotkeys", { plugin, wanted: wanted.map(({ id, keys }) => ({ id, keys })) })),
   };
@@ -119,7 +121,7 @@ export function pluginHost(box, openPage) {
   const usesFiles = (plugin) => plugins.get(plugin).permissions.includes("files");
   listen("sounds", () => broadcast("stompbox", "sounds", undefined, usesFiles));
   listen("playing", ({ payload }) => broadcast("stompbox", "playing", payload, usesFiles));
-  listen("hotkey", ({ payload: { plugin, id } }) => broadcast("stompbox", "hotkey", id, (other) => other === plugin));
+  listen("hotkey", ({ payload: { plugin, id, down } }) => broadcast("stompbox", down ? "hotkey" : "hotkey-up", id, (other) => other === plugin));
   let uploads = Promise.resolve();
   listen("uploaded", ({ payload }) => {
     // One after the other. One that's here by now is refused, so asking twice does no harm.

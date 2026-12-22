@@ -7,7 +7,10 @@ use std::{
 use plugin_format::Manifest;
 use serde::{Deserialize, Serialize};
 
-use crate::plugins::{Plugin, write_json};
+use crate::{
+    overlay::Corner,
+    plugins::{Plugin, write_json},
+};
 
 /// Everything the user can change. The window sends all of it back after each change.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -15,10 +18,20 @@ use crate::plugins::{Plugin, write_json};
 pub struct Settings {
     /// Windows' id for it, or None for the default one.
     pub mic: Option<String>,
+    /// Where the user hears themselves and their sounds. The same.
+    pub headphones: Option<String>,
+    /// How loud everything is, in percent.
+    pub volumes: Volumes,
+    /// What's quieter than this isn't let through, from 0 (off) to 100, see [`Settings::gate_level`].
+    pub gate: u32,
+    /// How much noise to take out of the voice, in percent.
+    pub clean: u32,
     pub effects: bool,
     pub muted: bool,
     /// Whether the user hears themselves.
     pub monitor: bool,
+    /// Whether they hear their sounds.
+    pub hear_sounds: bool,
     /// In the order the voice goes through them.
     pub board: Vec<BoardPedal>,
     /// Whether Stompbox is Windows' default microphone while it's open.
@@ -28,10 +41,31 @@ pub struct Settings {
     pub start_hidden: bool,
     /// Whether a new version installs itself when the app opens.
     pub auto_update: bool,
-    /// Like "Ctrl+1", for "effects", "monitor", "muted" and "pedal:robot".
+    /// Whether something shows over games, and where.
+    pub overlay: bool,
+    pub corner: Corner,
+    /// Like "Ctrl+1", by what [`Settings::toggle`] knows, "stop", "bleep", or "hold:" and what to toggle meanwhile.
     pub hotkeys: BTreeMap<String, String>,
     /// None for the one Windows is in.
     pub language: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Volumes {
+    /// Up to 200, for quiet microphones.
+    pub mic: u32,
+    pub voice: u32,
+    pub sounds: u32,
+    pub headphones: u32,
+    /// What the others hear.
+    pub out: u32,
+}
+
+impl Default for Volumes {
+    fn default() -> Self {
+        Self { mic: 100, voice: 100, sounds: 100, headphones: 100, out: 100 }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -63,15 +97,22 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             mic: None,
+            headphones: None,
+            volumes: Volumes::default(),
+            gate: 0,
+            clean: 0,
             effects: true,
             muted: false,
             monitor: false,
+            hear_sounds: true,
             board: Vec::new(),
             default_mic: true,
             keep_running: true,
             autostart: false,
             start_hidden: true,
             auto_update: true,
+            overlay: false,
+            corner: Corner::default(),
             hotkeys: BTreeMap::new(),
             language: None,
         }
@@ -94,12 +135,19 @@ impl Settings {
         self.board.iter().filter(|p| p.on_board)
     }
 
+    /// How loud the voice has to be, from 0 to 1. The setting is a place on the window's meters, which go from -60 to 0 dB.
+    pub fn gate_level(&self) -> f32 {
+        if self.gate == 0 { 0.0 } else { 10_f32.powf((self.gate as f32 * 0.6 - 60.0) / 20.0) }
+    }
+
     /// For a hotkey. Whether it exists.
     pub fn toggle(&mut self, what: &str) -> bool {
         let switch = match what {
             "effects" => &mut self.effects,
             "monitor" => &mut self.monitor,
             "muted" => &mut self.muted,
+            "hearSounds" => &mut self.hear_sounds,
+            "overlay" => &mut self.overlay,
             _ => {
                 let Some(id) = what.strip_prefix("pedal:") else { return false };
                 let Some(pedal) = self.board.iter_mut().find(|p| p.on_board && p.id == id) else { return false };
@@ -125,6 +173,11 @@ impl Settings {
             });
             seen.insert(item.id.clone())
         });
+        self.volumes.mic = self.volumes.mic.min(200);
+        let Volumes { voice, sounds, headphones, out, .. } = &mut self.volumes;
+        for percent in [voice, sounds, headphones, out, &mut self.gate, &mut self.clean] {
+            *percent = (*percent).min(100);
+        }
         self
     }
 }
@@ -174,5 +227,16 @@ mod tests {
         fs::write(&file, "{ broken").unwrap();
         assert_eq!(Settings::load(&file), Settings::default());
         fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn volumes_have_limits_and_settings_from_before_have_none() {
+        let old: Settings = serde_json::from_str(r#"{"effects": false, "monitor": true}"#).unwrap();
+        assert_eq!((old.volumes, old.hear_sounds, old.gate), (Volumes::default(), true, 0));
+        let wild: Settings = serde_json::from_str(r#"{"volumes": {"mic": 900, "out": 900}, "gate": 900, "corner": "bottomRight"}"#).unwrap();
+        let wild = wild.checked(&[]);
+        assert_eq!((wild.volumes.mic, wild.volumes.out, wild.volumes.voice, wild.gate), (200, 100, 100, 100));
+        assert!((wild.gate_level() - 1.0).abs() < 0.001 && wild.corner == Corner::BottomRight);
+        assert!((Settings { gate: 50, ..Default::default() }.gate_level() - 0.0316).abs() < 0.001);
     }
 }

@@ -155,11 +155,12 @@ stompbox.self.on("changed", (value) => {});
 - `openPage(page, value)`: shows one of your own pages, which gets `value` with `stompbox.on("open", listener)`.
 - `storage.get()`, `storage.set(value)`: one value that's remembered, up to 1 MB as JSON.
 - With `files`: `sounds.list()` gives `{ id, name, hotkey, volume }`, and there's `sounds.add(name, audio)`, `change(sound)`,
-  `remove(id)`, `read(id)`, `play(id, { volume, pitch })` and `stop(id)`. `audio` is any audio file as an ArrayBuffer, or
+  `remove(id)`, `read(id)`, `play(id, { volume, pitch, loop, overlap, muteOthers, muteVoice })`, `pause(id)` (again to go on)
+  and `stop(id)`. Everything after `pitch`, and `pause`, works since Stompbox 0.5: older ones ignore it or fail. `audio` is any audio file as an ArrayBuffer, or
   a mono Float32Array at 48000 Hz. `volume` is 0 to 100 and `pitch` in semitones. Sounds reach everyone who hears the
   user. `stompbox.on("sounds", ...)` tells about changes and `stompbox.on("playing", ...)` gives the ids that sound now.
 - With `hotkeys`: `hotkeys.set([{ id, keys: "Ctrl+1" }])` replaces all of yours, and `stompbox.on("hotkey", (id) => ...)`
-  hears them, also in games. `keysFrom(event)` turns a keydown into such a text, or null.
+  hears them, also in games. Since 0.5, `stompbox.on("hotkey-up", (id) => ...)` tells when they're let go. `keysFrom(event)` turns a keydown into such a text, or null.
 - `translator(languages)`: texts are in English in the code and translated to es, ca, fr, de, it and pt-BR, see
   `plugins/soundboard/pages/texts.js`. Use it for every text.
 

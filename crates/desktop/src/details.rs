@@ -14,6 +14,7 @@ pub fn text(app: &updates::Shown, now: &Now, account: &Shown) -> String {
         _ => "portable",
     };
     let (settings, status) = (&now.settings, &now.status);
+    let volumes = &settings.volumes;
     let yes = |on| if on { "on" } else { "off" };
     let list = |all: Vec<String>| if all.is_empty() { "none".to_owned() } else { all.join(", ") };
     let microphone = match (status.installed, status.running) {
@@ -28,6 +29,10 @@ pub fn text(app: &updates::Shown, now: &Now, account: &Shown) -> String {
         format!("WebView2 {}", tauri::webview_version().unwrap_or_else(|_| "unknown".into())),
         format!("Microphone {microphone}"),
         format!("Effects {}, hear myself {}, mute {}", yes(settings.effects), yes(settings.monitor), yes(settings.muted)),
+        format!(
+            "Volumes mic {}, voice {}, sounds {}, headphones {}, out {}, noise gate {}, noise reduction {}",
+            volumes.mic, volumes.voice, volumes.sounds, volumes.headphones, volumes.out, settings.gate, settings.clean
+        ),
         format!("Board {}", list(settings.chain().map(|p| format!("{} {}", p.id, yes(p.on))).collect())),
         format!("Plugins {}", list(account.here.iter().map(|p| format!("{} {}", p.id(), p.number())).collect())),
     ];
