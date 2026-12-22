@@ -1,0 +1,42 @@
+{
+  "apiVersion": 2,
+  "id": "echo",
+  "name": "Echo",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Because once wasn't enough. Enough. Enough.",
+  "description": "Repeats what you say, a bit duller and quieter each time.",
+  "color": "sun",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "time",
+        "label": "Time",
+        "min": 50,
+        "max": 900,
+        "default": 320,
+        "unit": "ms"
+      },
+      {
+        "id": "repeats",
+        "label": "Repeats",
+        "min": 0,
+        "max": 90,
+        "default": 45,
+        "unit": "%"
+      },
+      {
+        "id": "mix",
+        "label": "Mix",
+        "min": 0,
+        "max": 100,
+        "default": 45,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
