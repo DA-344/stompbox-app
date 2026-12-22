@@ -1,0 +1,34 @@
+{
+  "apiVersion": 2,
+  "id": "underwater",
+  "name": "Underwater",
+  "version": "1.0.0",
+  "author": "Stompbox",
+  "summary": "Glub. Glub glub glub.",
+  "description": "Muffles your voice like it comes from below the surface, and lets some bubbles out while you speak.",
+  "color": "sky",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "depth",
+        "label": "Depth",
+        "min": 0,
+        "max": 100,
+        "default": 30,
+        "unit": "%"
+      },
+      {
+        "id": "bubbles",
+        "label": "Bubbles",
+        "min": 0,
+        "max": 100,
+        "default": 35,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
