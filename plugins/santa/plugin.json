@@ -1,0 +1,50 @@
+{
+  "apiVersion": 2,
+  "id": "santa",
+  "name": "Santa",
+  "version": "1.0.0",
+  "author": "Newton_Real",
+  "summary": "Ho ho ho. Has your team been good this year?",
+  "description": "A deep, warm voice with a big belly behind it. Jolly makes it bounce like a laugh, so turn it up and say ho ho ho. Bells adds a sleigh that jingles while you talk and stops when you do.",
+  "color": "tangerine",
+  "requires": [],
+  "permissions": [],
+  "pedal": {
+    "controls": [
+      {
+        "id": "depth",
+        "label": "Depth",
+        "min": 0,
+        "max": 12,
+        "default": 4,
+        "unit": "st"
+      },
+      {
+        "id": "belly",
+        "label": "Belly",
+        "min": 100,
+        "max": 150,
+        "default": 120,
+        "unit": "%"
+      },
+      {
+        "id": "jolly",
+        "label": "Jolly",
+        "min": 0,
+        "max": 100,
+        "default": 30,
+        "unit": "%"
+      },
+      {
+        "id": "bells",
+        "label": "Bells",
+        "min": 0,
+        "max": 100,
+        "default": 20,
+        "unit": "%"
+      }
+    ]
+  },
+  "pages": [],
+  "api": []
+}
