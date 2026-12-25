@@ -4,6 +4,9 @@
 - To make or change a plugin, follow `.claude/skills/stompbox-plugin/SKILL.md`. The website also sends that file to admins
   who connect their own Claude Code, so keep it true and complete.
 - Each plugin gets a branch called `plugin/<id>`. Pushing it opens the pull request as github-actions, so don't open one.
+- The website sends source editors' changes to the app to `source/<id>` branches, and the same workflow opens and checks them.
+  It gives them this file and the README too. The rules for which files they can change are in `lib/source.ts` in its repo.
+- This repo is public: nothing secret or personal in code, commits, or pull requests.
 - Plugin pages only run in the frames of `ui/plugins.js`, never in the window itself: that page can run the app's commands.
   What `ui/stompbox.js` and `ui/look.css` offer is used by published plugins, so don't break it, and keep the skill file true.
 - Plugin pages are part of this app, not the website. Sounds and other personal files stay on the user's PC.

@@ -9,6 +9,12 @@ const LEVELS = { mic: 2, sounds: 3, programs: 5 };
 const CLICK = 4;
 /** How close to an edge it starts to scroll. */
 const EDGE = 48;
+/** The most it scrolls at once. */
+const FASTEST = 12;
+/** A cable that's let go this close to a port goes into it. */
+const REACH = 40;
+/** Blocks are held at the top, so where one is counts a bit lower than the pointer. */
+const HELD = 16;
 
 /**
  * Made once. `el` and `t` are the window's, `change(work)` lets `work` change the settings, and `pedal(source, item)`
@@ -64,8 +70,9 @@ export function createGraph({ el, t, settings, change, pedal, nameOf, changed })
   function draw(without) {
     if (!floor?.isConnected) return;
     wires.replaceChildren();
-    wires.setAttribute("width", floor.scrollWidth);
-    wires.setAttribute("height", floor.scrollHeight);
+    // Not its scroll size: that has these wires in it, so it would only ever grow.
+    wires.setAttribute("width", floor.clientWidth);
+    wires.setAttribute("height", floor.clientHeight);
     const held = (to) => without && without.source === to.source && without.id === to.id && without.pin === to.pin;
     for (const lane of floor.querySelectorAll(".lane")) {
       const { source } = lane.dataset;
@@ -103,17 +110,22 @@ export function createGraph({ el, t, settings, change, pedal, nameOf, changed })
       far ||= Math.hypot(now[0] - start[0], now[1] - start[1]) > CLICK;
       if (far) move(e, now[0] - start[0], now[1] - start[1]);
     };
-    /** Close to an edge, it brings what's behind it. */
+    const [wide, tall] = [stage.querySelector(".scroller"), stage.closest("main")];
+    // What's dragged past the end makes room there, and it would never stop scrolling.
+    const furthest = wide.scrollWidth - wide.clientWidth;
+    /** Close to an edge, it brings what's behind it. Only towards where it's being dragged, as it may have started there. */
     const scroll = () => {
       if (!drag) return;
       requestAnimationFrame(scroll);
       if (!far) return;
-      const side = (at, from, to) => (at < from + EDGE ? at - from - EDGE : at > to - EDGE ? at - to + EDGE : 0) / 4;
-      const [wide, tall] = [stage.querySelector(".scroller"), stage.closest("main")];
+      const side = (at, began, from, to) => {
+        const past = at < from + EDGE && at < began ? at - from - EDGE : at > to - EDGE && at > began ? at - to + EDGE : 0;
+        return Math.max(-FASTEST, Math.min(FASTEST, past / 4));
+      };
       const [a, b] = [wide.getBoundingClientRect(), tall.getBoundingClientRect()];
       const before = [wide.scrollLeft, tall.scrollTop];
-      wide.scrollLeft += side(latest.clientX, Math.max(a.left, b.left), Math.min(a.right, b.right));
-      tall.scrollTop += side(latest.clientY, b.top, b.bottom);
+      wide.scrollLeft = Math.min(furthest, wide.scrollLeft + side(latest.clientX, e.clientX, Math.max(a.left, b.left), Math.min(a.right, b.right)));
+      tall.scrollTop += side(latest.clientY, e.clientY, b.top, b.bottom);
       if (before[0] !== wide.scrollLeft || before[1] !== tall.scrollTop) moved(latest);
     };
     const over = (e) => {
@@ -155,16 +167,44 @@ export function createGraph({ el, t, settings, change, pedal, nameOf, changed })
         from = { source: own.source, id: chain[at - 1]?.id };
       }
     }
+    const same = (a, b) => a.source === b.source && a.id === b.id && a.pin === b.pin;
+    /** What plugging it in there does to the settings. False when that isn't possible. */
+    const plugIn = (now, to) => {
+      // The cable to the others only moves. A pedal in between doesn't cut the sound.
+      if (plugged?.pin && (to.pin || plugged.pin === "ears")) disconnect(now, plugged);
+      return from ? connect(now, from, to) : connect(now, to, own);
+    };
+    const tried = new Map();
+    /** Whether it can go into a port. Where it came from always counts. */
+    const fits = (port) => {
+      if (port.classList.contains("out") === !!from) return false;
+      if (!tried.has(port)) tried.set(port, plugged && same(parse(port), plugged) ? true : port !== node && plugIn(structuredClone(settings()), parse(port)));
+      return tried.get(port);
+    };
+    const away = (port, x, y) => {
+      const box = (port.querySelector("i") ?? port).getBoundingClientRect();
+      return Math.hypot(box.left + box.width / 2 - x, box.top + box.height / 2 - y);
+    };
+    function portAt(x, y) {
+      const under = document.elementsFromPoint(x, y).map((n) => n.closest(".port, .node")).find((n) => n && floor.contains(n));
+      if (under?.classList.contains("port") && fits(under)) return under;
+      // A block is easier to hit than its port. The ends have several, so it's the closest one that fits.
+      const near = (ports) => ports.filter(fits).sort((a, b) => away(a, x, y) - away(b, x, y))[0];
+      const block = under?.closest(".node");
+      const inside = block && near([...block.querySelectorAll(".port")]);
+      if (inside) return inside;
+      const close = near([...floor.querySelectorAll(".port")]);
+      if (close && away(close, x, y) <= REACH) return close;
+      // Over a block that it can't go into it stays where it was. Only letting go of it in the air cuts the sound.
+      return block && plugged ? node : null;
+    }
     let target = null;
     follow(e, node, {
       move(e) {
         const own = floor.getBoundingClientRect();
         const pointer = [e.clientX - own.left, e.clientY - own.top];
         target?.classList.remove("target");
-        // A block is easier to hit than its port.
-        const under = document.elementsFromPoint(e.clientX, e.clientY).map((n) => n.closest(".port, .node")).find(Boolean);
-        const found = under?.classList.contains("node") ? under.querySelector(from ? ".port.in" : ".port.out") : under;
-        target = found && found !== node && found.classList.contains("out") !== !!from ? found : null;
+        target = portAt(e.clientX, e.clientY);
         target?.classList.add("target");
         stage.classList.add("pulling");
         draw(plugged);
@@ -178,31 +218,29 @@ export function createGraph({ el, t, settings, change, pedal, nameOf, changed })
         if (!done) return;
         const to = target && parse(target);
         // Back where it was.
-        if (to && plugged && to.source === plugged.source && to.id === plugged.id && to.pin === plugged.pin) return;
-        if (to) {
-          change((now) => {
-            if (plugged?.pin) disconnect(now, plugged);
-            return from ? connect(now, from, to) : connect(now, to, own);
-          });
-        } else if (plugged) change((now) => disconnect(now, plugged));
+        if (to && plugged && same(to, plugged)) return;
+        if (to) change((now) => plugIn(now, to));
+        else if (plugged) change((now) => disconnect(now, plugged));
       },
     });
   }
 
-  /** Where a block would go: { source, before }, or null for loose. Undefined where it can't. */
+  /** Where a block would go: { source, before }, or null for loose. Undefined where it can't. It's always the closest row. */
   function spot(e, from, id) {
-    for (const lane of floor.querySelectorAll(".lane")) {
-      const box = lane.getBoundingClientRect();
-      if (e.clientY < box.top - 8 || e.clientY > box.bottom + 8) continue;
-      const { source } = lane.dataset;
-      if (!canPlace(settings(), from, source, id)) return undefined;
-      const next = [...lane.querySelectorAll(".node[data-id]")].filter((n) => n.dataset.id !== id).find((n) => {
-        const box = n.getBoundingClientRect();
-        return e.clientX < box.left + box.width / 2;
-      });
-      return { source, before: next?.dataset.id ?? null };
-    }
-    return null;
+    const y = e.clientY + HELD;
+    const away = (row) => {
+      const box = row.getBoundingClientRect();
+      return Math.max(box.top - y, y - box.bottom, 0);
+    };
+    const row = [...floor.querySelectorAll(".lane, .park")].reduce((best, row) => (away(row) < away(best) ? row : best));
+    if (row.classList.contains("park")) return null;
+    const { source } = row.dataset;
+    if (!canPlace(settings(), from, source, id)) return undefined;
+    const next = [...row.querySelectorAll(".node[data-id]")].filter((n) => n.dataset.id !== id || source !== from).find((n) => {
+      const box = n.getBoundingClientRect();
+      return e.clientX < box.left + box.width / 2;
+    });
+    return { source, before: next?.dataset.id ?? null };
   }
 
   function carry(e, grip, source, id) {
@@ -235,9 +273,7 @@ export function createGraph({ el, t, settings, change, pedal, nameOf, changed })
         if (!done || to === undefined) return;
         change((now) => {
           if (!to) return loosen(now, source, id);
-          // It was taken out of there, so it goes before what comes next.
-          const before = to.before === id ? null : to.before;
-          return place(now, source, id, to.source, before);
+          return place(now, source, id, to.source, to.before);
         });
       },
     });

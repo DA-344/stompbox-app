@@ -1,9 +1,9 @@
 name: Plugin
-# Pushing plugin/<id> opens its pull request and checks it. Opened from here so it comes from github-actions, whoever
+# Pushing plugin/<id>, or source/<id> for the app itself, opens its pull request and checks it. Opened from here so it comes from github-actions, whoever
 # pushed. Needs "Allow GitHub Actions to create and approve pull requests" in the repo's Actions settings.
 on:
   push:
-    branches: ["plugin/**"]
+    branches: ["plugin/**", "source/**"]
 
 permissions: {}
 
@@ -32,12 +32,14 @@ jobs:
           open=$(gh api -X GET "$pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" -q length)
           if [ "$open" != 0 ]; then echo "Already open"; exit 0; fi
           title=${MESSAGE%%$'\n'*}
+          about=
+          if [[ $BRANCH == source/* ]]; then about="${MESSAGE#"$title"}"$'\n\n'; fi
           # Without the @, a display name can't notify a stranger on GitHub.
-          gh api "$pulls" -f base=master -f head="$BRANCH" -f title="$title" -f body="Made by ${AUTHOR//@/}." -q .html_url
+          gh api "$pulls" -f base=master -f head="$BRANCH" -f title="$title" -f body="${about//@/}Made by ${AUTHOR//@/}." -q .html_url
 
   # Runs the plugin's code, so it can't write anything to GitHub.
   test:
-    if: ${{ !github.event.deleted }}
+    if: ${{ !github.event.deleted && startsWith(github.ref_name, 'plugin/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -55,10 +57,48 @@ jobs:
           path: log.txt
           retention-days: 7
 
+  # The same for changes to the app, which need all the tests. The caches of a branch never reach the ones of master.
+  source:
+    if: ${{ !github.event.deleted && startsWith(github.ref_name, 'source/') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
+          restore-keys: ${{ runner.os }}-
+      - run: |
+          {
+            rustup target add wasm32-unknown-unknown
+            cargo test --workspace
+            cargo run -p stompbox -- check
+          } 2>&1 | tee log.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log
+          path: log.txt
+          retention-days: 7
+
   # Puts the result on the pull request, where the website and Claude Code read it.
   report:
     if: ${{ !cancelled() && !github.event.deleted }}
-    needs: [open, test]
+    needs: [open, test, source]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -68,7 +108,7 @@ jobs:
           name: log
       - env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.test.result }}
+          RESULT: ${{ startsWith(github.ref_name, 'source/') && needs.source.result || needs.test.result }}
         run: |
           pull=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" -q '.[0].number // empty')
           if [ -z "$pull" ]; then echo "There's no open pull request"; exit 0; fi

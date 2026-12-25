@@ -1,8 +1,8 @@
 name: CI
-# Plugin branches have their own, quicker checks in plugin.yml.
+# Branches from the website are checked in plugin.yml, which puts the results on their pull requests.
 on:
   push:
-    branches-ignore: ["plugin/**"]
+    branches-ignore: ["plugin/**", "source/**"]
 
 permissions:
   contents: read

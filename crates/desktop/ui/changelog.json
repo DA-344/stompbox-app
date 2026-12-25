@@ -1,5 +1,45 @@
 [
   {
+    "version": "0.8.2",
+    "changes": {
+      "en": [
+        "The mute button stays in its place when you're muted.",
+        "On the board, moving a pedal a little no longer disconnects it: it goes to the closest row.",
+        "Cables go back to their place if you barely move them, and no longer jump to another row."
+      ],
+      "es": [
+        "El botón de silenciar se queda en su sitio cuando estás silenciado.",
+        "En la pedalera, mover un poco un pedal ya no lo desconecta: va a la fila más cercana.",
+        "Los cables vuelven a su sitio si apenas los mueves, y ya no saltan a otra fila."
+      ],
+      "ca": [
+        "El botó de silenciar es queda al seu lloc quan estàs silenciat.",
+        "A la pedalera, moure una mica un pedal ja no el desconnecta: va a la fila més propera.",
+        "Els cables tornen al seu lloc si gairebé no els mous, i ja no salten a una altra fila."
+      ],
+      "fr": [
+        "Le bouton pour couper le micro reste à sa place quand il est coupé.",
+        "Sur le pedalboard, déplacer légèrement une pédale ne la débranche plus : elle va sur la ligne la plus proche.",
+        "Les câbles reviennent à leur place si vous les bougez à peine, et ne sautent plus sur une autre ligne."
+      ],
+      "de": [
+        "Die Stummschalttaste bleibt an ihrem Platz, wenn du stumm bist.",
+        "Auf dem Board wird ein Pedal nicht mehr getrennt, wenn du es nur ein wenig bewegst: Es geht in die nächste Reihe.",
+        "Kabel kehren an ihren Platz zurück, wenn du sie kaum bewegst, und springen nicht mehr in eine andere Reihe."
+      ],
+      "it": [
+        "Il pulsante per silenziare resta al suo posto quando sei silenziato.",
+        "Sulla pedaliera, spostare di poco un pedale non lo scollega più: va nella fila più vicina.",
+        "I cavi tornano al loro posto se li muovi appena, e non saltano più in un'altra fila."
+      ],
+      "pt-BR": [
+        "O botão de silenciar fica no lugar quando você está silenciado.",
+        "Na pedaleira, mover um pouco um pedal não o desconecta mais: ele vai para a fileira mais próxima.",
+        "Os cabos voltam ao lugar se você mal os mover, e não pulam mais para outra fileira."
+      ]
+    }
+  },
+  {
     "version": "0.8.1",
     "changes": {
       "en": [

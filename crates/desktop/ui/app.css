@@ -69,8 +69,8 @@ main > * { flex: none; width: 100%; max-width: 1120px; margin-inline: auto; }
 .grip i { width: 28px; height: 14px; background: radial-gradient(circle, var(--ink) 2.6px, transparent 3.2px) 0 0 / 10px 7px; opacity: .6; }
 .grip:hover i { opacity: 1; }
 .grip:focus-visible { outline-offset: -4px; }
-.off { position: absolute; top: 4px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: 500 1.35rem/1 Rubik, sans-serif; cursor: pointer; }
-.off:hover { background: rgb(0 0 0 / 15%); }
+.node .off { position: absolute; top: 4px; right: 6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; font: 500 1.35rem/1 Rubik, sans-serif; cursor: pointer; }
+.node .off:hover { background: rgb(0 0 0 / 15%); }
 .gear { position: absolute; top: 4px; left: 6px; width: 28px; height: 28px; padding: 5px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .gear:hover { background: rgb(0 0 0 / 15%); }
 .gear svg { display: block; width: 18px; height: 18px; }

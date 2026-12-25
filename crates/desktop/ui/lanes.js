@@ -75,7 +75,8 @@ export function connect(settings, from, to) {
   const chain = chainOf(settings, source);
   const inChain = !id || chain.some((item) => item.id === id);
   if (to.pin) {
-    if (id && (!inChain || source !== to.source)) {
+    // A pedal in a row stays there: only one that's loose goes to where its cable does.
+    if (!inChain) {
       if (!place(settings, source, id, to.source)) return false;
     } else if (source !== to.source) return false;
     else if (to.pin === "out") for (const { id: skipped } of chain.slice(chain.findIndex((item) => item.id === id) + 1)) loosen(settings, source, skipped);
