@@ -166,5 +166,8 @@
   "Your voice isn't connected, so nobody hears you. Plug its cable in on your board.": "Votre voix n'est pas branchée, donc personne ne vous entend. Branchez son câble sur votre pedalboard.",
   "What's new in {version}": "Nouveautés de la version {version}",
   "Show what's new after an update": "Afficher les nouveautés après une mise à jour",
-  "See the changes of every version": "Voir les changements de toutes les versions"
+  "See the changes of every version": "Voir les changements de toutes les versions",
+  "Look": "Apparence",
+  "Christmas look": "Apparence de Noël",
+  "It goes away by itself on January 7.": "Elle disparaît d'elle-même le 7 janvier."
 }

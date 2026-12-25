@@ -166,5 +166,8 @@
   "Your voice isn't connected, so nobody hears you. Plug its cable in on your board.": "La teva veu no està connectada, així que ningú et sent. Endolla el seu cable a la pedalera.",
   "What's new in {version}": "Novetats de la versió {version}",
   "Show what's new after an update": "Mostra les novetats en actualitzar",
-  "See the changes of every version": "Mostra els canvis de totes les versions"
+  "See the changes of every version": "Mostra els canvis de totes les versions",
+  "Look": "Aspecte",
+  "Christmas look": "Aspecte nadalenc",
+  "It goes away by itself on January 7.": "Es treu sol el 7 de gener."
 }

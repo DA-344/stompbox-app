@@ -15,6 +15,7 @@ export function pluginHost(box, openPage) {
   let frames = new Map();
   let plugins = new Map();
   let language = "en";
+  let look = "";
   let running = "";
   /** What the others hear of other programs, if anything. */
   let sharing = null;
@@ -45,7 +46,7 @@ export function pluginHost(box, openPage) {
     node.sandbox = "allow-scripts";
     node.allow = "autoplay";
     node.hidden = true;
-    node.src = `${ROOT}/${plugin}/${address}?lang=${language}`;
+    node.src = `${ROOT}/${plugin}/${address}?lang=${language}&look=${look}`;
     const frame = { key, plugin, node, queue: [], background: key === plugin };
     frames.set(key, frame);
     // One in the background is ready once it has provided its functions.
@@ -167,6 +168,12 @@ export function pluginHost(box, openPage) {
 
   return {
     show,
+    /** The look of the app, for all pages. They don't start again for it. */
+    dress(now) {
+      if (now === look) return;
+      look = now;
+      for (const frame of frames.values()) post(frame, { look });
+    },
     /** What was shared before this window listened. */
     startWith: (now) => (sharing = now),
     /** `here` is every plugin on this PC. Starts them again when something changed. */

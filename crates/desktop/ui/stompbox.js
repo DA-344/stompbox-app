@@ -19,6 +19,7 @@
 
   addEventListener("message", async ({ source, data }) => {
     if (source !== parent) return;
+    if ("look" in data) return void (document.documentElement.dataset.look = data.look);
     if (data.reply) {
       const { resolve, reject } = waiting.get(data.reply);
       waiting.delete(data.reply);
@@ -38,6 +39,7 @@
   const query = new URLSearchParams(location.search);
   const id = location.pathname.split("/")[1];
   document.documentElement.lang = query.get("lang") ?? "en";
+  document.documentElement.dataset.look = query.get("look") ?? "";
 
   // Hotkeys wait while someone types.
   const typing = () => tell({ typing: document.hasFocus() && !!document.activeElement?.matches("input:not([type=range], [type=checkbox], [type=file]), textarea, [contenteditable]") });

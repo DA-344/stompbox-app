@@ -1,0 +1,55 @@
+/* Only for the app's own window, and only at Christmas, see christmas.js. */
+.lights, .snow { display: none; }
+
+[data-look="christmas"] {
+  --snow: #f1f5fa;
+
+  /* Lights along the top, that glow with the voice */
+  .lights { display: block; flex: none; width: 3840px; height: 40px; pointer-events: none; }
+  .cable { fill: none; stroke: #2f6b49; stroke-width: 2; }
+  .sockets { fill: #2f6b49; }
+  .glow { opacity: calc(.12 + var(--level, 0) * .6); }
+  main { padding-top: 10px; }
+
+  /* Snow behind everything. It stands still while the window isn't in use, so games don't pay for it. */
+  .page { position: relative; isolation: isolate; overflow: clip; }
+  .snow { display: block; position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .snow::before, .snow::after { content: ""; position: absolute; inset: -420px 0 0; animation: snow 38s linear infinite; }
+  .snow::before {
+    opacity: .5;
+    background: radial-gradient(circle at 40px 60px, var(--snow) 1.5px, transparent 2px), radial-gradient(circle at 170px 190px, var(--snow) 1px, transparent 1.5px),
+      radial-gradient(circle at 250px 330px, var(--snow) 1.5px, transparent 2px), radial-gradient(circle at 95px 390px, var(--snow) 1px, transparent 1.5px), radial-gradient(circle at 210px 40px, var(--snow) 1px, transparent 1.5px);
+    background-size: 290px 420px;
+  }
+  .snow::after {
+    opacity: .6;
+    background: radial-gradient(circle at 120px 110px, var(--snow) 2.5px, transparent 3px), radial-gradient(circle at 330px 290px, var(--snow) 2px, transparent 2.5px), radial-gradient(circle at 30px 350px, var(--snow) 2px, transparent 2.5px);
+    background-size: 410px 420px;
+    animation-duration: 21s;
+  }
+  body.away .snow::before, body.away .snow::after { animation-play-state: paused; }
+
+  /* The logo's hat */
+  .rail { position: relative; }
+  .rail > img { border-radius: 50%; }
+  .hat { position: absolute; top: 1px; left: 23px; width: 40px; height: 30px; transform: rotate(-10deg); pointer-events: none; }
+
+  /* Snow that stayed on the pedals and the buttons */
+  .pedal::before, .dock::before {
+    content: ""; position: absolute; inset: -6px 14px auto; height: 14px; border-radius: 7px 7px 9px 9px; pointer-events: none;
+    background: radial-gradient(ellipse 11px 7px at 50% 0, var(--snow) 96%, transparent) 0 7px / 47px 8px repeat-x,
+      radial-gradient(ellipse 15px 5px at 50% 0, var(--snow) 96%, transparent) 21px 7px / 47px 8px repeat-x, linear-gradient(var(--snow), var(--snow)) 0 0 / 100% 7.5px no-repeat;
+  }
+  .dock { position: relative; }
+  .dock::before { inset-inline: 22px; }
+
+  /* A candy cane around the microphone. Without it when it's muted, so that's still easy to see. */
+  .dock .big { position: relative; }
+  .dock .big:not(.off) { border-color: transparent; background: linear-gradient(var(--accent), var(--accent)) padding-box, repeating-conic-gradient(#f6f3ee 0 15deg, #d3323d 15deg 30deg) border-box; }
+
+  .wire:not(.held, .split, .hanging) { stroke: color-mix(in srgb, #238a55, var(--glow) calc(var(--level, 0) * 100%)); }
+  .port i { border-color: #238a55; }
+  .on .light { box-shadow: 0 0 0 3px #c98a00, 0 0 14px 5px var(--glow); }
+}
+@keyframes snow { to { transform: translateY(420px); } }
+@media (prefers-reduced-motion: reduce) { [data-look="christmas"] .snow::before, [data-look="christmas"] .snow::after { animation: none; } }
