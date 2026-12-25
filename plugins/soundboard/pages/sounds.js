@@ -110,7 +110,7 @@ function pad(s) {
     el("button", {
       className: "play", "aria-label": t("Play {name}", s),
       ...(hold
-        ? { onpointerdown: down, onkeydown: (e) => [" ", "Enter"].includes(e.key) && !e.repeat && down(), onkeyup: letGo }
+        ? { onpointerdown: down, onkeydown: (e) => void ([" ", "Enter"].includes(e.key) && !e.repeat && down()), onkeyup: letGo }
         : { onclick: attempt(() => main.press(s.id, true)) }),
     }, s.emoji || s.name.slice(0, 2)),
     el("b", { title: s.name }, s.name),
@@ -171,7 +171,9 @@ function boards() {
   const open = state.boards.find((b) => b.id === board);
   const field = (value, label, done) => {
     const input = el("input", { value, maxLength: 24, placeholder: label, "aria-label": label });
-    input.onkeydown = (e) => e.key === "Enter" && input.blur();
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") input.blur();
+    };
     input.onblur = () => attempt(done)(input.value.trim());
     return input;
   };
@@ -288,7 +290,10 @@ async function addOnline({ file, name }) {
 }
 
 const wish = el("input", { type: "text", maxLength: 80 });
-wish.onkeydown = (e) => e.key === "Enter" && attempt(lookOnline)(wish.value.trim());
+// Returning false from here would keep the key from being typed.
+wish.onkeydown = (e) => {
+  if (e.key === "Enter") attempt(lookOnline)(wish.value.trim());
+};
 let typed = 0;
 wish.oninput = () => {
   clearTimeout(typed);
