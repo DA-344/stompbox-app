@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.9.0",
+    "changes": {
+      "en": [
+        "Stompbox dresses up for Christmas: falling snow, lights that glow with your voice, and a hat on the logo.",
+        "It's there from December 1 to January 6. You can turn it off in Settings > General."
+      ],
+      "es": [
+        "Stompbox se viste de Navidad: nieve que cae, luces que brillan con tu voz y un gorro en el logo.",
+        "Está del 1 de diciembre al 6 de enero. Puedes desactivarlo en Ajustes > General."
+      ],
+      "ca": [
+        "Stompbox es vesteix de Nadal: neu que cau, llums que brillen amb la teva veu i un barret al logotip.",
+        "Hi és de l'1 de desembre al 6 de gener. El pots desactivar a Configuració > General."
+      ],
+      "fr": [
+        "Stompbox se met aux couleurs de Noël : de la neige qui tombe, des lumières qui brillent avec votre voix et un bonnet sur le logo.",
+        "C'est là du 1er décembre au 6 janvier. Vous pouvez le désactiver dans Réglages > Général."
+      ],
+      "de": [
+        "Stompbox macht sich weihnachtlich: fallender Schnee, Lichter, die mit deiner Stimme leuchten, und eine Mütze auf dem Logo.",
+        "Das gibt es vom 1. Dezember bis zum 6. Januar. Unter Einstellungen > Allgemein kannst du es abschalten."
+      ],
+      "it": [
+        "Stompbox si veste a festa per Natale: neve che cade, luci che brillano con la tua voce e un cappello sul logo.",
+        "C'è dal 1° dicembre al 6 gennaio. Puoi disattivarlo in Impostazioni > Generale."
+      ],
+      "pt-BR": [
+        "O Stompbox se veste para o Natal: neve caindo, luzes que brilham com a sua voz e um gorro no logo.",
+        "Fica de 1º de dezembro a 6 de janeiro. Você pode desativar em Configurações > Geral."
+      ]
+    }
+  },
+  {
     "version": "0.8.2",
     "changes": {
       "en": [
