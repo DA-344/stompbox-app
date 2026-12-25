@@ -1,4 +1,5 @@
 // Shows how the user sounds right now over a game. It only looks, and nobody can click on it.
+import { lookOf } from "./christmas.js";
 import { icon } from "./icons.js";
 
 const { invoke } = window.__TAURI__.core;
@@ -24,6 +25,7 @@ function render() {
   const name = (id) => account.here.find((p) => p.manifest.id === id)?.manifest.name;
   const voices = settings.effects ? settings.board.filter((p) => p.on && p.onBoard && !settings.loose.includes(`mic/${p.id}`)).map((p) => name(p.id)).filter(Boolean) : [];
   const [icon, className] = status.bleep ? ["bleep", "bleep"] : settings.muted ? ["micOff", "off"] : ["mic", ""];
+  document.documentElement.dataset.look = lookOf(settings);
   document.body.className = settings.corner.replace(/[A-Z]/, " $&").toLowerCase();
   document.body.replaceChildren(
     line(icon, className, voices.join(" + ") || "Stompbox"),

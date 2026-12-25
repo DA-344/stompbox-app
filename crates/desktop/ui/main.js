@@ -1,3 +1,4 @@
+import { hat, inSeason, lights, lookOf } from "./christmas.js";
 import { createGraph } from "./graph.js";
 import { icon } from "./icons.js";
 import * as lanes from "./lanes.js";
@@ -627,6 +628,7 @@ const PARTS = {
       check("autoUpdate", t("Install updates when I open Stompbox"), t("Never while you're using it.")),
       check("showChangelog", t("Show what's new after an update")),
       el("div", {}, el("button", { className: "text-button", onclick: () => showChanges("changes", changelog) }, t("See the changes of every version")))),
+    inSeason() && el("div", {}, el("h2", {}, t("Look")), check("christmas", t("Christmas look"), t("It goes away by itself on January 7."))),
     el("label", {}, t("Language"), select(language(), Object.entries(LANGUAGES), async (code) => {
       settings.language = code;
       await translate();
@@ -697,10 +699,16 @@ function dock() {
   ];
 }
 
+document.querySelector(".snow").after(lights());
+for (const event of ["focus", "blur"]) addEventListener(event, () => document.body.classList.toggle("away", !document.hasFocus()));
+
 function render() {
   // Whatever is being dragged would be gone.
   late = graph.busy();
   if (late) return;
+  const look = lookOf(settings);
+  document.documentElement.dataset.look = look;
+  host.dress(look);
   // Everything is drawn again, so what has focus is found by where it was.
   const all = () => [...document.querySelectorAll("body > :not(dialog) :is(button, select, input, [tabindex])")];
   const focused = all().indexOf(document.activeElement);
@@ -727,7 +735,7 @@ function render() {
     localStorage.seenUpdates = JSON.stringify([...seen].slice(-200));
   }
   rail.replaceChildren(
-    el("img", { src: "icon.png", alt: "Stompbox" }),
+    el("img", { src: "icon.png", alt: "Stompbox" }), look ? hat() : "",
     el("nav", {},
       tab("board", "mic", t("Voice")),
       // Our own plugins' titles are translated here: t("Sounds"), t("Sound editor"), t("Share")

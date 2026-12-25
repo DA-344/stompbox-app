@@ -27,6 +27,25 @@
   --spring: cubic-bezier(.34, 1.56, .64, 1);
   color-scheme: dark;
 }
+/* At Christmas, see christmas.js. The red stays for what's off or wrong. */
+:root[data-look="christmas"] {
+  --bg: #180b0e;
+  --bg-2: #1e0f13;
+  --surface: #221216;
+  --surface-2: #2c171c;
+  --surface-3: #3c2027;
+  --surface-4: #512c35;
+  --line: #341b21;
+  --line-strong: #5a323b;
+  --text: #f7efe8;
+  --text-2: #d9c6be;
+  --muted: #ab9089;
+  --accent: #1b7a48;
+  --accent-2: #14613a;
+  --accent-text: #8fdcae;
+  --glow: #ffc83d;
+  --ink: #1d0f12;
+}
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.5 Rubik, "Segoe UI", system-ui, sans-serif; user-select: none; }
 h1, h2, p, ol, ul { margin: 0; padding: 0; }

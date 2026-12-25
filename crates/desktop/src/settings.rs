@@ -57,6 +57,8 @@ pub struct Settings {
     /// Whether something shows over games, and where.
     pub overlay: bool,
     pub corner: Corner,
+    /// Whether the window dresses up at Christmas, see ui/christmas.js.
+    pub christmas: bool,
     /// Like "Ctrl+1", by what [`Settings::toggle`] knows, "stop", "bleep", or "hold:" and what to toggle meanwhile.
     pub hotkeys: BTreeMap<String, String>,
     /// None for the one Windows is in.
@@ -160,6 +162,7 @@ impl Default for Settings {
             last_version: String::new(),
             overlay: false,
             corner: Corner::default(),
+            christmas: true,
             one_voice: true,
             hotkeys: BTreeMap::new(),
             language: None,

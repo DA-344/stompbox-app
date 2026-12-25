@@ -135,7 +135,8 @@ A page is a normal HTML file that starts like this, and then loads its own files
 <script type="module" src="sounds.js"></script>
 ```
 
-`stompbox.css` has the app's look: its colors as variables (`--surface`, `--text-2`, `--accent`...), and the classes
+`stompbox.css` has the app's look: its colors as variables (`--surface`, `--text-2`, `--accent`...), which change at Christmas,
+so use them instead of your own, and the classes
 `button` (with `plain` or `small`), `text-button`, `stage`, `row`, `notice` and `muted`. Read `crates/desktop/ui/look.css`
 if you can. Without it, follow the soundboard's page.
 

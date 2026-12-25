@@ -9,12 +9,13 @@ const PER_BAR = 4;
 export function drawScope(canvas) {
   const ctx = canvas.getContext("2d");
   const style = getComputedStyle(document.documentElement);
-  const [dim, bright] = ["--surface-4", "--glow"].map((name) => style.getPropertyValue(name));
   let bars = [];
   let rest = [];
 
   function draw() {
     const { clientWidth: width, clientHeight: height } = canvas;
+    // Every time, because the look can change.
+    const [dim, bright] = ["--surface-4", "--glow"].map((name) => style.getPropertyValue(name));
     const scale = devicePixelRatio;
     if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) {
       canvas.width = Math.round(width * scale);
