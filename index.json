@@ -1,0 +1,839 @@
+[
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "alien",
+      "name": "Alien",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Take me to your voice channel.",
+      "description": "A thin throat, a pitch that never stays still, and a metallic buzz on top.",
+      "color": "lilac",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "wobble",
+            "label": "Wobble",
+            "min": 0,
+            "max": 100,
+            "default": 25,
+            "unit": "%"
+          },
+          {
+            "id": "buzz",
+            "label": "Buzz",
+            "min": 0,
+            "max": 100,
+            "default": 30,
+            "unit": "%"
+          },
+          {
+            "id": "pitch",
+            "label": "Pitch",
+            "min": -12,
+            "max": 12,
+            "default": 3,
+            "unit": "st"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "18da1614aff007cf33d4c9ccdccb63ac2244fdf38c1d0003e58a097818433da9",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "autotune",
+      "name": "Autotune",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Every word becomes a pop song.",
+      "description": "Pulls your voice to the closest note. At full speed it jumps from note to note, and slower it only helps you sing. Key 0 allows every note, and 1 to 12 only those of a major key, from C to B.",
+      "color": "bubblegum",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "speed",
+            "label": "Speed",
+            "min": 0,
+            "max": 100,
+            "default": 100,
+            "unit": "%"
+          },
+          {
+            "id": "key",
+            "label": "Key",
+            "min": 0,
+            "max": 12,
+            "default": 0,
+            "unit": ""
+          },
+          {
+            "id": "pitch",
+            "label": "Pitch",
+            "min": -12,
+            "max": 12,
+            "default": 0,
+            "unit": "st"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "66fd8e17e7ca8c38ede935c6602a966970040a411cd46072c8d07c9830f50aa7",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "body-swap",
+      "name": "Body Swap",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Sound like someone else entirely.",
+      "description": "Changes how high you speak, and separately how big you are. Raise the pitch and shrink the size for a lighter voice, or do the opposite to sound twice as wide. Small changes sound the most real.",
+      "color": "mint",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "pitch",
+            "label": "Pitch",
+            "min": -12,
+            "max": 12,
+            "default": 5,
+            "unit": "st"
+          },
+          {
+            "id": "size",
+            "label": "Size",
+            "min": 65,
+            "max": 150,
+            "default": 85,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "f5a993d6b2304b5c53ce8a6b92e922d14d106030c6783b69af26848cad6fd020",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "bruno",
+      "name": "Bruno",
+      "version": "1.0.0",
+      "author": "Newton_Real",
+      "summary": "Talk like Bruno. Results depend on how Bruno you already are.",
+      "description": "Brings your voice close to Bruno's: just as high, from a throat as big, and with the same tone. It learns how you speak while you talk, so give it a few seconds. It isn't a copy, because your accent and the way you talk stay yours. Closeness is how far your pitch goes towards Bruno's, and Pitch moves it from there. Turn Throat up for a bigger body, more so if your voice is high. Tone matches how dark or bright Bruno sounds.",
+      "color": "sky",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "closeness",
+            "label": "Closeness",
+            "min": 0,
+            "max": 100,
+            "default": 100,
+            "unit": "%"
+          },
+          {
+            "id": "pitch",
+            "label": "Pitch",
+            "min": -6,
+            "max": 6,
+            "default": 0,
+            "unit": "st"
+          },
+          {
+            "id": "throat",
+            "label": "Throat",
+            "min": 80,
+            "max": 130,
+            "default": 110,
+            "unit": "%"
+          },
+          {
+            "id": "tone",
+            "label": "Tone",
+            "min": 0,
+            "max": 100,
+            "default": 80,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "4034dde337859ece199a38f43f111a2951f1f070f57b729cc55a22b11b221d53",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "cave",
+      "name": "Cave",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Talk from the bottom of a deep hole.",
+      "description": "A long reverb with a dark tail. Turn the mix down if your team needs to understand the callouts.",
+      "color": "lilac",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "size",
+            "label": "Size",
+            "min": 0,
+            "max": 100,
+            "default": 70,
+            "unit": "%"
+          },
+          {
+            "id": "decay",
+            "label": "Decay",
+            "min": 1,
+            "max": 10,
+            "default": 4,
+            "unit": "s"
+          },
+          {
+            "id": "mix",
+            "label": "Mix",
+            "min": 0,
+            "max": 100,
+            "default": 45,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "d13c215bb3c7d44db01125f1a91affe9ec82e36e03f32f19e25266a8a1d00e85",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "crowd",
+      "name": "Crowd",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "You, you, you and you.",
+      "description": "Up to five more people say what you say, each with a slightly different voice and never quite in time.",
+      "color": "tangerine",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "people",
+            "label": "People",
+            "min": 1,
+            "max": 6,
+            "default": 4,
+            "unit": ""
+          },
+          {
+            "id": "spread",
+            "label": "Spread",
+            "min": 0,
+            "max": 100,
+            "default": 45,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "7ed9dbc3eadaacb09c785e3bc4395d1dd3360f3cf978c1ba709124b46eef5711",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "cyborg",
+      "name": "Cyborg",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Resistance is a bad strat.",
+      "description": "A machine that speaks with your words on one steady note. The chord knob adds more notes above it, for a whole choir of machines.",
+      "color": "mint",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "note",
+            "label": "Note",
+            "min": 50,
+            "max": 300,
+            "default": 110,
+            "unit": "Hz"
+          },
+          {
+            "id": "chord",
+            "label": "Chord",
+            "min": 0,
+            "max": 100,
+            "default": 35,
+            "unit": "%"
+          },
+          {
+            "id": "human",
+            "label": "Human",
+            "min": 0,
+            "max": 100,
+            "default": 0,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "97d207f7c925ebd3a6d5d0a5604ff114f2988e1fa88c7ce646f82d26dd48af46",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "demon",
+      "name": "Demon",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Low, wide and not from around here.",
+      "description": "Drops your pitch and layers a second, slightly late copy underneath.",
+      "color": "tangerine",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "depth",
+            "label": "Depth",
+            "min": 1,
+            "max": 12,
+            "default": 5,
+            "unit": "st"
+          },
+          {
+            "id": "layer",
+            "label": "Layer",
+            "min": 0,
+            "max": 100,
+            "default": 60,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "c64b819383474145d22e8d9a8fbfc5165e3058da476cf624415cebbac2ebc5d1",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "echo",
+      "name": "Echo",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Because once wasn't enough. Enough. Enough.",
+      "description": "Repeats what you say, a bit duller and quieter each time.",
+      "color": "sun",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "time",
+            "label": "Time",
+            "min": 50,
+            "max": 900,
+            "default": 320,
+            "unit": "ms"
+          },
+          {
+            "id": "repeats",
+            "label": "Repeats",
+            "min": 0,
+            "max": 90,
+            "default": 45,
+            "unit": "%"
+          },
+          {
+            "id": "mix",
+            "label": "Mix",
+            "min": 0,
+            "max": 100,
+            "default": 45,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "0432177710a740f9c191719ec9260d2a844e3b78df1bc911b8a6d85bfb77f247",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "ghost",
+      "name": "Ghost",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Whispers from the other side of the lobby.",
+      "description": "Takes the tone out of your voice and leaves only breath, in a cold empty hall. Turn the whisper down to stay a little alive.",
+      "color": "sky",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "whisper",
+            "label": "Whisper",
+            "min": 0,
+            "max": 100,
+            "default": 80,
+            "unit": "%"
+          },
+          {
+            "id": "chill",
+            "label": "Chill",
+            "min": 0,
+            "max": 100,
+            "default": 30,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "1a9a933a49b96ca21a55dc4b26ac62e46caf00c2a866457685c03d1d7c198768",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "glitch",
+      "name": "Glitch",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Your connection is fine. This is you now.",
+      "description": "Your voice gets stuck, skips and falls apart like a bad call. Your team will ask if you're lagging.",
+      "color": "tangerine",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "stutter",
+            "label": "Stutter",
+            "min": 0,
+            "max": 100,
+            "default": 30,
+            "unit": "%"
+          },
+          {
+            "id": "crush",
+            "label": "Crush",
+            "min": 0,
+            "max": 100,
+            "default": 25,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "5168dc4d5c7a915f99a47e836becbb222ad8391aeadc6e625444623a34c2e0a2",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "helium",
+      "name": "Helium",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Your voice after one balloon too many.",
+      "description": "Shifts your pitch up without speeding you up. Around 6 semitones is funny. 12 is unbearable, in a good way.",
+      "color": "sun",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "pitch",
+            "label": "Pitch",
+            "min": 1,
+            "max": 12,
+            "default": 6,
+            "unit": "st"
+          },
+          {
+            "id": "mix",
+            "label": "Mix",
+            "min": 0,
+            "max": 100,
+            "default": 100,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "746f2319451adf2d8df2e94816d8d4fd346c9bec3628dd3474eb9ce2ce176993",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "megaphone",
+      "name": "Megaphone",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "For announcements nobody asked for.",
+      "description": "Hard clipping and a narrow midrange, like shouting through a plastic horn.",
+      "color": "bubblegum",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "drive",
+            "label": "Drive",
+            "min": 0,
+            "max": 100,
+            "default": 75,
+            "unit": "%"
+          },
+          {
+            "id": "honk",
+            "label": "Honk",
+            "min": 0,
+            "max": 100,
+            "default": 50,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "e2dbe8f7c01587a52fda4bb03dc35fb4b9fae20683a999fdbb2ef2abcceb5df8",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "robot",
+      "name": "Robot",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Flat, metallic and slightly annoyed.",
+      "description": "Multiplies your voice with a steady tone, which wipes out most of its natural pitch.",
+      "color": "sky",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "tone",
+            "label": "Tone",
+            "min": 20,
+            "max": 400,
+            "default": 90,
+            "unit": "Hz"
+          },
+          {
+            "id": "mix",
+            "label": "Mix",
+            "min": 0,
+            "max": 100,
+            "default": 100,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "88790e5218f676d77d66a423e218db2c96e7c0b5ed9ef72fc16847f7c9f6981a",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "santa",
+      "name": "Santa",
+      "version": "1.0.0",
+      "author": "Newton_Real",
+      "summary": "Ho ho ho. Has your team been good this year?",
+      "description": "A deep, warm voice with a big belly behind it. Jolly makes it bounce like a laugh, so turn it up and say ho ho ho. Bells adds a sleigh that jingles while you talk and stops when you do.",
+      "color": "tangerine",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "depth",
+            "label": "Depth",
+            "min": 0,
+            "max": 12,
+            "default": 4,
+            "unit": "st"
+          },
+          {
+            "id": "belly",
+            "label": "Belly",
+            "min": 100,
+            "max": 150,
+            "default": 120,
+            "unit": "%"
+          },
+          {
+            "id": "jolly",
+            "label": "Jolly",
+            "min": 0,
+            "max": 100,
+            "default": 30,
+            "unit": "%"
+          },
+          {
+            "id": "bells",
+            "label": "Bells",
+            "min": 0,
+            "max": 100,
+            "default": 20,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "f06908d32e89f01b9b1e5949c4ac8a3b58ce4e3ff7549f978ee7fb1ffd4fb279",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "share",
+      "name": "Share sound",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Put a video, a song or a whole game through your mic.",
+      "description": "Pick a window like when you share your screen, and everyone who hears you hears what it plays, straight from the program. Share the whole desktop too, without the voices of your call. Pause it, or hold a hotkey to let only one part through. Needs Stompbox 0.6 or later.",
+      "color": "sky",
+      "requires": [],
+      "permissions": [
+        "share",
+        "hotkeys"
+      ],
+      "pedal": null,
+      "pages": [
+        {
+          "id": "share",
+          "title": "Share"
+        }
+      ],
+      "api": []
+    },
+    "sha256": null,
+    "pages": "0b6b8b3520c6d326cfe0e245a59ae2be358c107c294733881e0617900f0684a0"
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "sound-editor",
+      "name": "Sound Editor",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Trim, fade and level your sounds before you use them.",
+      "description": "Open any audio file, cut the part you want, fade the ends and even out the volume. It saves straight to your soundboard, on your own PC.",
+      "color": "mint",
+      "requires": [
+        {
+          "id": "soundboard",
+          "version": "1.0.0"
+        }
+      ],
+      "permissions": [
+        "files"
+      ],
+      "pedal": null,
+      "pages": [
+        {
+          "id": "editor",
+          "title": "Sound editor"
+        }
+      ],
+      "api": [
+        "openInEditor"
+      ]
+    },
+    "sha256": null,
+    "pages": "d5633e955923cd693216ff0e158c03ce80380fae35510bb5520bb76242a8af45"
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "soundboard",
+      "name": "Soundboard",
+      "version": "1.2.1",
+      "author": "Stompbox",
+      "summary": "Play sounds into your mic with a key press.",
+      "description": "Adds a page for your sounds, each with its own hotkey, volume and way of playing. Sort them into boards, loop them, or let them silence your voice. The files stay in a folder on your PC. Find new ones on myinstants.com without leaving the app. Other plugins can build on it.",
+      "color": "bubblegum",
+      "requires": [],
+      "permissions": [
+        "files",
+        "hotkeys",
+        "network"
+      ],
+      "pedal": null,
+      "pages": [
+        {
+          "id": "sounds",
+          "title": "Sounds"
+        }
+      ],
+      "api": [
+        "listSounds",
+        "playSound",
+        "stopSound",
+        "addSound",
+        "addSoundEffect",
+        "addSoundAction"
+      ]
+    },
+    "sha256": null,
+    "pages": "05cc589b6513fb4d0910ad8f420aeb829ce3d7822b10cb936f0a109f412250a8"
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "soundboard-pitch",
+      "name": "Soundboard Pitch",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Give every sound its own pitch.",
+      "description": "Adds a pitch slider to each sound on your soundboard, so one air horn can become a whole family of them.",
+      "color": "lilac",
+      "requires": [
+        {
+          "id": "soundboard",
+          "version": "1.0.0"
+        }
+      ],
+      "permissions": [],
+      "pedal": null,
+      "pages": [],
+      "api": []
+    },
+    "sha256": null,
+    "pages": "a745a24f958593d66ba5ecc4a815e53999d21de252bbdcba966634ce4546658f"
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "underwater",
+      "name": "Underwater",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Glub. Glub glub glub.",
+      "description": "Muffles your voice like it comes from below the surface, and lets some bubbles out while you speak.",
+      "color": "sky",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "depth",
+            "label": "Depth",
+            "min": 0,
+            "max": 100,
+            "default": 30,
+            "unit": "%"
+          },
+          {
+            "id": "bubbles",
+            "label": "Bubbles",
+            "min": 0,
+            "max": 100,
+            "default": 35,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "7c4fd6ac49c9c0456658597a253d151bac09051531198388ab0c7d1e963c5601",
+    "pages": null
+  },
+  {
+    "manifest": {
+      "apiVersion": 2,
+      "id": "walkie",
+      "name": "Walkie",
+      "version": "1.0.0",
+      "author": "Stompbox",
+      "summary": "Cheap radio, bad signal, over.",
+      "description": "Cuts the lows and highs like a handheld radio and adds crackle. Good for milsim, better for ordering food in character.",
+      "color": "mint",
+      "requires": [],
+      "permissions": [],
+      "pedal": {
+        "controls": [
+          {
+            "id": "crackle",
+            "label": "Crackle",
+            "min": 0,
+            "max": 100,
+            "default": 35,
+            "unit": "%"
+          },
+          {
+            "id": "drive",
+            "label": "Drive",
+            "min": 0,
+            "max": 100,
+            "default": 50,
+            "unit": "%"
+          }
+        ]
+      },
+      "pages": [],
+      "api": []
+    },
+    "sha256": "24f5875a7f6b5060689c1c0a4812332a9028ccfd525ec100f9ba7fd736419092",
+    "pages": null
+  }
+]
