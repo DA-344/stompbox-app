@@ -413,6 +413,8 @@ name = "cable"
 version = "0.9.0"
 dependencies = [
  "cpal",
+ "engine",
+ "listen",
  "windows",
  "windows-core",
 ]
@@ -1265,6 +1267,7 @@ dependencies = [
  "plugin-sdk",
  "rtrb",
  "wat",
+ "windows",
 ]
 
 [[package]]
@@ -3218,6 +3221,13 @@ dependencies = [
 
 [[package]]
 name = "plugin-body-swap"
+version = "0.9.0"
+dependencies = [
+ "plugin-sdk",
+]
+
+[[package]]
+name = "plugin-bruno"
 version = "0.9.0"
 dependencies = [
  "plugin-sdk",

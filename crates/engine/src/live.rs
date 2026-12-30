@@ -16,6 +16,7 @@ use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use crate::{
     Chain, Chains, Level, Switches,
     desk::Desk,
+    hidden::{self, Hidden},
     shared::{self, Sharer},
     sounds::{self, Player},
 };
@@ -71,6 +72,7 @@ fn pick(mut all: impl Iterator<Item = Device>, default: Option<Device>, wanted: 
 pub struct Live {
     mic: Device,
     out: Device,
+    hidden: bool,
     mic_config: StreamConfig,
 }
 
@@ -83,7 +85,12 @@ impl Live {
         if config.sample_format() != SampleFormat::F32 {
             return Err(format!("{} uses an unusual format, {}", name(&mic), config.sample_format()).into());
         }
-        Ok(Self { mic, out, mic_config: config.into() })
+        Ok(Self { mic, out, hidden: false, mic_config: config.into() })
+    }
+
+    /// Keeps the output out of screen recordings and shared screens. For the cable, which the user doesn't hear.
+    pub fn hidden(self) -> Self {
+        Self { hidden: true, ..self }
     }
 
     pub fn mic(&self) -> String {
@@ -117,7 +124,14 @@ impl Live {
                 }
             }
         };
-        let (output, mut ready) = play_into(&self.out, rate, failed())?;
+        let (output, mut ready) = if self.hidden {
+            let (output, ready) = play_hidden(&self.out, rate, lost.clone())?;
+            (Output::Hidden(output), ready)
+        } else {
+            let (output, ready) = play_into(&self.out, rate, failed())?;
+            output.play()?;
+            (Output::Open(output), ready)
+        };
         let ears = ears.and_then(|wanted| {
             let host = cpal::default_host();
             let device = host.output_devices().map_err(Into::into).and_then(|all| pick(all, host.default_output_device(), wanted, "output"));
@@ -160,7 +174,7 @@ impl Live {
             failed(),
             None,
         )?;
-        for stream in [Some(&input), Some(&output), ears.as_ref()].into_iter().flatten() {
+        for stream in [Some(&input), ears.as_ref()].into_iter().flatten() {
             stream.play()?;
         }
         let hears = ears.is_some();
@@ -179,6 +193,24 @@ fn play_into(out: &Device, rate: usize, failed: impl FnMut(cpal::Error) + Send +
     Ok((out.build_output_stream(config, play, failed, None)?, ready))
 }
 
+/// The same, but screen recordings don't hear it, and it starts at once.
+fn play_hidden(out: &Device, rate: usize, lost: Arc<AtomicBool>) -> Result<(Hidden, Producer<f32>)> {
+    let (ready, waiting) = RingBuffer::new(rate / 2);
+    let mut playback = Playback::new(waiting, rate / 50);
+    let failed = move |problem| {
+        eprintln!("Audio problem: {problem}");
+        lost.store(true, Relaxed);
+    };
+    let play = move |data: &mut [f32]| playback.fill(data, hidden::CHANNELS);
+    Ok((Hidden::play(out.id()?.id(), rate as u32, play, failed)?, ready))
+}
+
+/// Only kept to go on playing.
+enum Output {
+    Open(#[expect(dead_code)] Stream),
+    Hidden(#[expect(dead_code)] Hidden),
+}
+
 /// How many times a second the voice is measured.
 pub const LEVELS_PER_SECOND: usize = 200;
 /// How many samples a second a [`Sharer`] gets.
@@ -188,7 +220,7 @@ const CHAINS: usize = 12;
 
 /// A voice on its way. Stops when dropped.
 pub struct Running {
-    _streams: (Stream, Stream, Option<Stream>),
+    _streams: (Stream, Output, Option<Stream>),
     new_chains: Producer<(usize, Chain)>,
     old_chains: Consumer<Chain>,
     levels: Consumer<Level>,

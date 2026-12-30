@@ -2,6 +2,7 @@
 
 mod chain;
 mod desk;
+mod hidden;
 mod live;
 mod noise;
 mod shared;

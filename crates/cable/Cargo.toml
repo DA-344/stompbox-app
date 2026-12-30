@@ -10,3 +10,5 @@ windows.workspace = true
 
 [dev-dependencies]
 cpal.workspace = true
+engine.workspace = true
+listen.workspace = true

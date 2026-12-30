@@ -459,7 +459,7 @@ impl Worker {
         if mic == cable.mic {
             return Err("Stompbox can't listen to its own microphone".into());
         }
-        let live = Live::new(Pick::Id(&mic), Pick::Id(&cable.speaker))?;
+        let live = Live::new(Pick::Id(&mic), Pick::Id(&cable.speaker))?.hidden();
         self.rate = live.sample_rate();
         let mut chains = Chains::default();
         for source in SOURCES {

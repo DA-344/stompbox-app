@@ -137,7 +137,7 @@ fn talk(id: &str, given: &[&str]) -> Result<()> {
     }
     let cable = cable::install()?;
     cable::restore()?;
-    let live = Live::new(mic, Pick::Id(&cable.speaker))?;
+    let live = Live::new(mic, Pick::Id(&cable.speaker))?.hidden();
     if live.mic_is(&cable.mic) {
         return Err("Stompbox can't listen to its own microphone. Choose yours with --mic".into());
     }
