@@ -2,10 +2,10 @@
   "apiVersion": 2,
   "id": "bruno",
   "name": "Bruno",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Newton_Real",
   "summary": "Talk like Bruno. Results depend on how Bruno you already are.",
-  "description": "Brings your voice close to Bruno's: just as high, from a throat as big, and with the same tone. It learns how you speak while you talk, so give it a few seconds. It isn't a copy, because your accent and the way you talk stay yours. Closeness is how far your pitch goes towards Bruno's, and Pitch moves it from there. Turn Throat up for a bigger body, more so if your voice is high. Tone matches how dark or bright Bruno sounds.",
+  "description": "Brings your voice close to Bruno's: just as deep and as lively, from a throat as big, and with the same tone. It learns how you speak while you talk, so give it about ten seconds. It isn't a copy, because your accent and the way you talk stay yours. Closeness is how far your pitch goes towards Bruno's, and Pitch moves it from there. Turn Throat up for a bigger body, to about 115 if your voice is high. Tone matches how dark or bright Bruno sounds.",
   "color": "sky",
   "requires": [],
   "permissions": [],
@@ -32,7 +32,7 @@
         "label": "Throat",
         "min": 80,
         "max": 130,
-        "default": 110,
+        "default": 103,
         "unit": "%"
       },
       {
@@ -40,7 +40,7 @@
         "label": "Tone",
         "min": 0,
         "max": 100,
-        "default": 80,
+        "default": 100,
         "unit": "%"
       }
     ]
