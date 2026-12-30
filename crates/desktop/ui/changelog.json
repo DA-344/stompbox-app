@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.9.1",
+    "changes": {
+      "en": [
+        "When you share your screen or record it with sound, Stompbox no longer adds your voice when \"Hear myself\" is off."
+      ],
+      "es": [
+        "Al compartir pantalla o grabarla con sonido, Stompbox ya no añade tu voz si \"Escucharme\" está desactivado."
+      ],
+      "ca": [
+        "En compartir la pantalla o gravar-la amb so, Stompbox ja no hi afegeix la teva veu si \"Escolta'm\" està desactivat."
+      ],
+      "fr": [
+        "Quand vous partagez ou enregistrez votre écran avec le son, Stompbox n'y ajoute plus votre voix si « M'écouter » est désactivé."
+      ],
+      "de": [
+        "Wenn du deinen Bildschirm mit Ton teilst oder aufnimmst, fügt Stompbox deine Stimme nicht mehr hinzu, solange „Mich hören“ aus ist."
+      ],
+      "it": [
+        "Quando condividi o registri lo schermo con l'audio, Stompbox non aggiunge più la tua voce se \"Ascoltami\" è disattivato."
+      ],
+      "pt-BR": [
+        "Ao compartilhar ou gravar a tela com som, o Stompbox não adiciona mais a sua voz se \"Ouvir minha voz\" estiver desativado."
+      ]
+    }
+  },
+  {
     "version": "0.9.0",
     "changes": {
       "en": [
